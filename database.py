@@ -1,0 +1,127 @@
+
+import sqlite3
+from config import DATABASE_PATH
+
+
+def get_connection():
+    """Create and return an SQLite database connection."""
+    connection = sqlite3.connect(DATABASE_PATH)
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+def create_tables():
+    """Create all application database tables."""
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    # 1. Users Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    # 2. Departments Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS departments (
+            department_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            department_name TEXT UNIQUE NOT NULL,
+            description TEXT
+        )
+    """)
+
+    # 3. Employees Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS employees (
+            employee_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            first_name TEXT NOT NULL,
+            last_name TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            phone TEXT,
+            gender TEXT,
+            date_of_birth DATE,
+            joining_date DATE NOT NULL,
+            job_title TEXT,
+            department_id INTEGER,
+            salary REAL NOT NULL DEFAULT 0,
+            employment_status TEXT DEFAULT 'Active',
+            FOREIGN KEY (department_id)
+                REFERENCES departments(department_id)
+        )
+    """)
+
+    # 4. Attendance Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS attendance (
+            attendance_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            attendance_date DATE NOT NULL,
+            check_in TIME,
+            check_out TIME,
+            status TEXT DEFAULT 'Present',
+            FOREIGN KEY (employee_id)
+                REFERENCES employees(employee_id),
+            UNIQUE(employee_id, attendance_date)
+        )
+    """)
+
+    # 5. Leaves Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS leaves (
+            leave_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            leave_type TEXT NOT NULL,
+            start_date DATE NOT NULL,
+            end_date DATE NOT NULL,
+            reason TEXT,
+            status TEXT DEFAULT 'Pending',
+            applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (employee_id)
+                REFERENCES employees(employee_id)
+        )
+    """)
+
+    # 6. Payroll Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS payroll (
+            payroll_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            salary_month TEXT NOT NULL,
+            basic_salary REAL NOT NULL,
+            allowances REAL DEFAULT 0,
+            deductions REAL DEFAULT 0,
+            net_salary REAL NOT NULL,
+            payment_status TEXT DEFAULT 'Pending',
+            FOREIGN KEY (employee_id)
+                REFERENCES employees(employee_id),
+            UNIQUE(employee_id, salary_month)
+        )
+    """)
+
+    # 7. Performance Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS performance (
+            performance_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            review_date DATE NOT NULL,
+            rating REAL NOT NULL,
+            comments TEXT,
+            FOREIGN KEY (employee_id)
+                REFERENCES employees(employee_id)
+        )
+    """)
+
+    connection.commit()
+    connection.close()
+
+    print("All database tables created successfully!")
+
+
+if __name__ == "__main__":
+    create_tables()
