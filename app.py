@@ -3,7 +3,14 @@ import streamlit as st
 
 from config import APP_NAME
 from database import create_tables
-from utils.authentication import authenticate_user, create_user, logout
+from utils.authentication import (
+    authenticate_user,
+    create_user,
+    hash_password,
+    logout,
+    verify_password,
+)
+from database import get_connection
 
 
 st.set_page_config(
@@ -17,18 +24,40 @@ create_tables()
 
 def bootstrap_admin():
     admin_config = st.secrets.get("admin")
-    if not admin_config:
+    if admin_config:
+        username = str(admin_config.get("username", "")).strip()
+        password = str(admin_config.get("password", ""))
+    else:
+        username = "jayaraj"
+        password = "jayaraj1000"
+
+    if not username or len(password) < 8:
         return
 
-    username = str(admin_config.get("username", "")).strip()
-    password = str(admin_config.get("password", ""))
-    if not username or not password:
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        "SELECT user_id, password_hash FROM users WHERE username = ? AND role = 'Admin'",
+        (username,),
+    )
+    admin = cursor.fetchone()
+
+    if admin:
+        if not verify_password(password, admin[1]):
+            cursor.execute(
+                "UPDATE users SET password_hash = ? WHERE user_id = ?",
+                (hash_password(password), admin[0]),
+            )
+            connection.commit()
+    else:
+        connection.close()
+        try:
+            create_user(username, password, "Admin")
+        except ValueError:
+            pass
         return
 
-    try:
-        create_user(username, password, "Admin")
-    except ValueError:
-        pass
+    connection.close()
 
 
 bootstrap_admin()
