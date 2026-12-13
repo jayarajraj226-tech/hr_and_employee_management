@@ -3,7 +3,7 @@ import streamlit as st
 
 from config import APP_NAME
 from database import create_tables
-from utils.authentication import authenticate_user, logout
+from utils.authentication import authenticate_user, create_user, logout
 
 
 st.set_page_config(
@@ -13,6 +13,25 @@ st.set_page_config(
 )
 
 create_tables()
+
+
+def bootstrap_admin():
+    admin_config = st.secrets.get("admin")
+    if not admin_config:
+        return
+
+    username = str(admin_config.get("username", "")).strip()
+    password = str(admin_config.get("password", ""))
+    if not username or not password:
+        return
+
+    try:
+        create_user(username, password, "Admin")
+    except ValueError:
+        pass
+
+
+bootstrap_admin()
 
 
 def login_page():
