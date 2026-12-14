@@ -4,17 +4,13 @@ import streamlit as st
 from models.department import Department
 from utils.authentication import require_role, logout
 
-st.set_page_config(
-    page_title="Department Management",
-    page_icon="🏢",
-    layout="wide"
-)
+
 
 user = require_role(["Admin", "HR"])
 
 department = Department()
 
-st.title("🏢 Department Management")
+st.title("Department management", icon=":material/apartment:", anchor=False)
 st.write("Manage company departments.")
 
 # Add Department
@@ -57,7 +53,7 @@ if departments:
 
     st.dataframe(
         departments,
-        use_container_width=True,
+        width="stretch",
         column_config={
             "department_id": "Department ID",
             "department_name": "Department Name",
@@ -146,5 +142,3 @@ if departments:
                 "may be assigned to it."
             )
 
-if st.button("Logout"):
-    logout()

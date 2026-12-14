@@ -13,17 +13,12 @@ from utils.authentication import require_role, logout
 # 1. PAGE CONFIGURATION
 # ==================================================
 
-st.set_page_config(
-    page_title="Employee Management",
-    page_icon="👥",
-    layout="wide"
-)
 
 user = require_role(["Admin", "HR"])
 
 employee = Employee()
 
-st.title("👥 Employee Management")
+st.title("Employee management", icon=":material/group:", anchor=False)
 st.caption("Manage company employee information.")
 
 
@@ -91,7 +86,7 @@ with st.form("add_employee_form", clear_on_submit=True):
 
     submitted = st.form_submit_button(
         "Register Employee",
-        use_container_width=True
+        width="stretch"
     )
 
     if submitted:
@@ -160,9 +155,9 @@ inactive_employees = total_employees - active_employees
 
 col1, col2, col3 = st.columns(3)
 
-col1.metric("Total Employees", total_employees)
-col2.metric("Active Employees", active_employees)
-col3.metric("Inactive Employees", inactive_employees)
+col1.metric("Total Employees", total_employees, border=True)
+col2.metric("Active Employees", active_employees, border=True)
+col3.metric("Inactive Employees", inactive_employees, border=True)
 
 
 st.divider()
@@ -232,7 +227,7 @@ if employee_data:
 
     st.dataframe(
         df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "Monthly Salary": st.column_config.NumberColumn(
@@ -371,7 +366,7 @@ if employees:
 
         update_button = st.form_submit_button(
             "Update Employee",
-            use_container_width=True
+            width="stretch"
         )
 
         if update_button:
@@ -520,7 +515,3 @@ else:
 # 8. LOGOUT
 # ==================================================
 
-st.divider()
-
-if st.button("Logout"):
-    logout()

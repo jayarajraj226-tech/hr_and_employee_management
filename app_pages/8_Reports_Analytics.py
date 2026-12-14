@@ -7,16 +7,11 @@ from models.reports import Reports
 from utils.authentication import require_role, logout
 
 
-st.set_page_config(
-    page_title="Reports & Analytics",
-    page_icon="📊",
-    layout="wide"
-)
 
 user = require_role(["Admin", "HR"])
 reports = Reports()
 
-st.title("📊 Reports & Analytics")
+st.title("Reports & analytics", icon=":material/analytics:", anchor=False)
 st.caption("Workforce insights across employees, attendance, leave, payroll and performance.")
 
 # --------------------------------
@@ -35,9 +30,9 @@ st.subheader("Workforce Overview")
 
 col1, col2, col3 = st.columns(3)
 
-col1.metric("Total Employees", total_employees)
-col2.metric("Active Employees", active_employees)
-col3.metric("Inactive Employees", inactive_employees)
+col1.metric("Total Employees", total_employees, border=True)
+col2.metric("Active Employees", active_employees, border=True)
+col3.metric("Inactive Employees", inactive_employees, border=True)
 
 st.divider()
 
@@ -63,7 +58,7 @@ if department_data:
         title="Department-wise Employee Distribution"
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     st.download_button(
         "Download Department Report",
@@ -101,12 +96,12 @@ if attendance_data:
             hole=0.4
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with col2:
         st.dataframe(
             attendance_df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 
@@ -135,7 +130,7 @@ if monthly_attendance:
         title="Monthly Attendance Trends"
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     st.download_button(
         "Download Monthly Attendance",
@@ -173,12 +168,12 @@ if leave_data:
             title="Leave Requests by Status"
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with col2:
         st.dataframe(
             leave_df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 
@@ -205,9 +200,9 @@ total_payroll, paid_payroll, pending_payroll = (
 
 col1, col2, col3 = st.columns(3)
 
-col1.metric("Total Net Payroll", f"₹{total_payroll:,.2f}")
-col2.metric("Paid Payroll", f"₹{paid_payroll:,.2f}")
-col3.metric("Pending Payroll", f"₹{pending_payroll:,.2f}")
+col1.metric("Total Net Payroll", f"₹{total_payroll:,.2f}", border=True)
+col2.metric("Paid Payroll", f"₹{paid_payroll:,.2f}", border=True)
+col3.metric("Pending Payroll", f"₹{pending_payroll:,.2f}", border=True)
 
 monthly_payroll = reports.get_monthly_payroll()
 
@@ -229,7 +224,7 @@ if monthly_payroll:
         yaxis_title="Net Payroll (₹)"
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     st.download_button(
         "Download Payroll Report",
@@ -277,7 +272,7 @@ if performance_data:
         title="Performance Rating Distribution"
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     st.download_button(
         "Download Performance Analytics",
@@ -294,5 +289,3 @@ st.divider()
 # LOGOUT
 # --------------------------------
 
-if st.button("Logout"):
-    logout()

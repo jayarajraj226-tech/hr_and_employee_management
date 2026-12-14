@@ -7,17 +7,12 @@ from models.performance import Performance
 from utils.authentication import require_role, logout
 
 
-st.set_page_config(
-    page_title="Performance Management",
-    page_icon="📈",
-    layout="wide"
-)
 
 user = require_role(["Admin", "HR"])
 
 performance = Performance()
 
-st.title("📈 Performance Management")
+st.title("Performance management", icon=":material/trending_up:", anchor=False)
 st.caption("Manage employee performance reviews and feedback.")
 
 # --------------------------------
@@ -79,7 +74,7 @@ else:
 
         submitted = st.form_submit_button(
             "Submit Performance Review",
-            use_container_width=True
+            width="stretch"
         )
 
         if submitted:
@@ -121,10 +116,10 @@ total, average, high, low = (
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Total Reviews", total)
-col2.metric("Average Rating", f"{average}/5")
-col3.metric("High Ratings (4–5)", high)
-col4.metric("Low Ratings (1–2)", low)
+col1.metric("Total Reviews", total, border=True)
+col2.metric("Average Rating", f"{average}/5", border=True)
+col3.metric("High Ratings (4–5)", high, border=True)
+col4.metric("Low Ratings (1–2)", low, border=True)
 
 st.divider()
 
@@ -162,7 +157,7 @@ if reviews:
 
     st.dataframe(
         df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -214,7 +209,7 @@ if employees:
 
         st.dataframe(
             history_df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 
@@ -224,7 +219,8 @@ if employees:
 
         st.metric(
             "Employee Average Rating",
-            f"{employee_average:.2f}/5"
+            f"{employee_average:.2f}/5",
+            border=True
         )
 
     else:
@@ -277,7 +273,3 @@ if reviews:
 # LOGOUT
 # --------------------------------
 
-st.divider()
-
-if st.button("Logout"):
-    logout()

@@ -13,17 +13,12 @@ from utils.authentication import require_role, logout
 # 1. PAGE CONFIGURATION
 # ==================================================
 
-st.set_page_config(
-    page_title="Attendance Management",
-    page_icon="📅",
-    layout="wide"
-)
 
 user = require_role(["Admin", "HR"])
 
 attendance = Attendance()
 
-st.title("📅 Attendance Management")
+st.title("Attendance management", icon=":material/event_available:", anchor=False)
 st.caption("Manage employee attendance and working hours.")
 
 
@@ -65,7 +60,7 @@ else:
 
         if st.button(
             "🟢 Check In",
-            use_container_width=True
+            width="stretch"
         ):
 
             try:
@@ -94,7 +89,7 @@ else:
 
         if st.button(
             "🔴 Check Out",
-            use_container_width=True
+            width="stretch"
         ):
 
             try:
@@ -199,10 +194,10 @@ absent = summary[3]
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Total Records", total)
-col2.metric("Present", present)
-col3.metric("Late", late)
-col4.metric("Absent", absent)
+col1.metric("Total Records", total, border=True)
+col2.metric("Present", present, border=True)
+col3.metric("Late", late, border=True)
+col4.metric("Absent", absent, border=True)
 
 st.caption(
     "Total Records counts employees with an attendance record "
@@ -312,7 +307,7 @@ else:
 
         st.dataframe(
             df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 
@@ -334,7 +329,3 @@ else:
 # 7. LOGOUT
 # ==================================================
 
-st.divider()
-
-if st.button("Logout"):
-    logout()

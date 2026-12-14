@@ -13,17 +13,12 @@ from utils.authentication import require_role, logout
 # 1. PAGE CONFIGURATION
 # ==================================================
 
-st.set_page_config(
-    page_title="Leave Management",
-    page_icon="📅",
-    layout="wide"
-)
 
 user = require_role(["Admin", "HR"])
 
 leave = Leave()
 
-st.title("📅 Leave Management")
+st.title("Leave management", icon=":material/event_note:", anchor=False)
 st.caption("Manage employee leave applications and approvals.")
 
 
@@ -96,7 +91,7 @@ else:
 
         submitted = st.form_submit_button(
             "Submit Leave Application",
-            use_container_width=True
+            width="stretch"
         )
 
         if submitted:
@@ -155,10 +150,10 @@ rejected_requests = summary[3]
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Total Requests", total_requests)
-col2.metric("Pending", pending_requests)
-col3.metric("Approved", approved_requests)
-col4.metric("Rejected", rejected_requests)
+col1.metric("Total Requests", total_requests, border=True)
+col2.metric("Pending", pending_requests, border=True)
+col3.metric("Approved", approved_requests, border=True)
+col4.metric("Rejected", rejected_requests, border=True)
 
 
 st.divider()
@@ -217,7 +212,7 @@ if pending_leaves:
         if st.button(
             "Approve Leave",
             type="primary",
-            use_container_width=True
+            width="stretch"
         ):
 
             try:
@@ -244,7 +239,7 @@ if pending_leaves:
 
         if st.button(
             "Reject Leave",
-            use_container_width=True
+            width="stretch"
         ):
 
             try:
@@ -342,7 +337,7 @@ if all_leaves:
 
         st.dataframe(
             df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 
@@ -368,7 +363,3 @@ else:
 # 7. LOGOUT
 # ==================================================
 
-st.divider()
-
-if st.button("Logout"):
-    logout()

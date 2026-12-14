@@ -9,21 +9,17 @@ from models.payroll import Payroll
 from utils.authentication import require_role, logout
 
 
+
 # ==================================================
 # 1. PAGE CONFIGURATION
 # ==================================================
 
-st.set_page_config(
-    page_title="Payroll Management",
-    page_icon="💰",
-    layout="wide"
-)
 
 user = require_role(["Admin", "HR"])
 
 payroll = Payroll()
 
-st.title("💰 Payroll Management")
+st.title("Payroll management", icon=":material/payments:", anchor=False)
 st.caption("Manage employee salaries and monthly payroll.")
 
 
@@ -110,12 +106,13 @@ else:
 
             st.metric(
                 "Estimated Net Salary",
-                f"₹{estimated_salary:,.2f}"
+                f"₹{estimated_salary:,.2f}",
+                border=True
             )
 
         submitted = st.form_submit_button(
             "Generate Payroll",
-            use_container_width=True
+            width="stretch"
         )
 
         if submitted:
@@ -183,13 +180,14 @@ total_salary = summary[3]
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric("Total Payroll Records", total_payroll)
-col2.metric("Paid Records", paid_payroll)
-col3.metric("Pending Records", pending_payroll)
+col1.metric("Total Payroll Records", total_payroll, border=True)
+col2.metric("Paid Records", paid_payroll, border=True)
+col3.metric("Pending Records", pending_payroll, border=True)
 
 col4.metric(
     "Total Net Payroll",
-    f"₹{total_salary:,.2f}"
+    f"₹{total_salary:,.2f}",
+    border=True
 )
 
 
@@ -259,7 +257,7 @@ if all_payroll:
 
         st.dataframe(
             df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             column_config={
                 "Basic Salary": st.column_config.NumberColumn(
@@ -399,7 +397,7 @@ if employees:
 
         st.dataframe(
             history_df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 
@@ -412,7 +410,3 @@ if employees:
 # 8. LOGOUT
 # ==================================================
 
-st.divider()
-
-if st.button("Logout"):
-    logout()
