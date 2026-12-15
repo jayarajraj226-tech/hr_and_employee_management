@@ -18,20 +18,50 @@ class Task:
         return datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
 
     def refresh_overdue_tasks(self):
-        """Mark past-deadline non-completed tasks as Overdue."""
+        """Mark past-deadline non-completed tasks as Overdue and send one-time alerts."""
         today_str = self._today_ist()
         with closing(get_connection()) as connection:
             cursor = connection.cursor()
-            cursor.execute(
+            newly_overdue = cursor.execute(
                 """
-                UPDATE tasks
-                SET status = 'Overdue', updated_at = CURRENT_TIMESTAMP
+                SELECT task_id, task_title, assigned_to, assigned_by, deadline
+                FROM tasks
                 WHERE deadline < ?
                   AND status IN ('Assigned', 'In Progress', 'On Hold')
                 """,
                 (today_str,),
-            )
+            ).fetchall()
+
+            if newly_overdue:
+                cursor.execute(
+                    """
+                    UPDATE tasks
+                    SET status = 'Overdue', updated_at = CURRENT_TIMESTAMP
+                    WHERE deadline < ?
+                      AND status IN ('Assigned', 'In Progress', 'On Hold')
+                    """,
+                    (today_str,),
+                )
             connection.commit()
+
+        for tid, title, emp_id, lead_uid, dl in newly_overdue:
+            emp_uid = get_user_id_for_employee(emp_id)
+            if emp_uid:
+                Notification.create(
+                    emp_uid,
+                    "Task Overdue",
+                    f"TASK{tid:04d}: {title} passed its deadline ({dl}).",
+                    notification_type="warning",
+                    related_record_id=tid,
+                )
+            if lead_uid:
+                Notification.create(
+                    lead_uid,
+                    "Team Task Overdue",
+                    f"TASK{tid:04d} ({title}) is now overdue (deadline {dl}).",
+                    notification_type="warning",
+                    related_record_id=tid,
+                )
 
     def create_task(
         self,

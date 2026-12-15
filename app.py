@@ -115,39 +115,57 @@ def _render_login_form():
         else:
             st.badge("Not connected", icon=":material/link_off:", color="orange")
 
+    portal = st.segmented_control(
+        "Login portal",
+        ["All", "Admin / HR", "Manager / TL", "Employee"],
+        default="All",
+        required=True,
+    )
+
     with st.form("login_form"):
         username = st.text_input(
-            "Admin Name / Username",
-            placeholder="Enter your admin name or username",
+            "Username" if portal == "Employee" else "Admin Name / Username",
+            placeholder="Enter your username",
         )
-        company_gmail = st.text_input(
-            "Company Gmail ID",
-            value=active_gmail or "",
-            placeholder="hr@company.com (required for HR/Admin Gmail sync)",
-        )
+        company_gmail = ""
+        if portal in ("All", "Admin / HR"):
+            company_gmail = st.text_input(
+                "Company Gmail ID",
+                value=active_gmail or "",
+                placeholder="hr@company.com (optional, for HR/Admin Gmail sync)",
+            )
         password = st.text_input(
             "Password",
             type="password",
             placeholder="Enter your password",
         )
-        col_login, col_connect = st.columns(2)
-        with col_login:
+        if portal in ("All", "Admin / HR"):
+            col_login, col_connect = st.columns(2)
+            with col_login:
+                submitted = st.form_submit_button(
+                    "Login",
+                    icon=":material/login:",
+                    type="primary",
+                    width="stretch",
+                )
+            with col_connect:
+                verify_gmail = st.form_submit_button(
+                    "Connect / Verify Gmail",
+                    icon=":material/mark_email_read:",
+                    width="stretch",
+                )
+        else:
             submitted = st.form_submit_button(
                 "Login",
                 icon=":material/login:",
                 type="primary",
                 width="stretch",
             )
-        with col_connect:
-            verify_gmail = st.form_submit_button(
-                "Connect / Verify Gmail",
-                icon=":material/mark_email_read:",
-                width="stretch",
-            )
+            verify_gmail = False
 
         if submitted or verify_gmail:
             if not username.strip() or not password:
-                st.error("Please enter Admin Name / Username and Password.")
+                st.error("Please enter Username and Password.")
             else:
                 try:
                     user = authenticate_user(
@@ -156,7 +174,19 @@ def _render_login_form():
                         company_gmail=company_gmail,
                     )
                     if user:
-                        if verify_gmail:
+                        portal_roles = {
+                            "All": None,
+                            "Admin / HR": ("Admin", "HR"),
+                            "Manager / TL": ("Manager", "Team Leader"),
+                            "Employee": ("Employee",),
+                        }
+                        expected = portal_roles.get(portal)
+                        if expected and user["role"] not in expected:
+                            st.error(
+                                f"Role mismatch: your account role is '{user['role']}', "
+                                f"which cannot sign in via the '{portal}' portal."
+                            )
+                        elif verify_gmail:
                             if user["role"] not in ("Admin", "HR"):
                                 st.error("Only authorized Admin/HR accounts can connect company Gmail.")
                             elif not company_gmail.strip():
