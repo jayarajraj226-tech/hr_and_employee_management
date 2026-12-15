@@ -7,6 +7,17 @@ def get_navigation_pages(role):
     """Return role-filtered st.Page sections for clean top navigation."""
     role = str(role or "Employee").strip()
 
+    if role == "Employee":
+        return [
+            st.Page(
+                "app_pages/5_Leave_Management.py",
+                title="Leave",
+                icon=":material/event_note:",
+                default=True,
+                help="Submit leave requests and check whether your leave has been approved or rejected.",
+            )
+        ]
+
     dashboard = st.Page(
         "app_pages/1_Dashboard.py",
         title="Dashboard",
@@ -14,9 +25,6 @@ def get_navigation_pages(role):
         default=True,
         help="Company overview: headcount KPIs, attendance trends, pending approvals, and recent activity.",
     )
-
-    if role == "Employee":
-        return [dashboard]
 
     people_pages = [
         st.Page(

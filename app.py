@@ -5,6 +5,7 @@ from database import create_tables, get_connection
 from utils.authentication import (
     authenticate_user,
     create_user,
+    register_employee_user,
 )
 from utils.navigation import (
     get_navigation_pages,
@@ -148,6 +149,62 @@ def _render_admin_registration_form():
                     st.error(f"Registration failed: {error}")
 
 
+def _render_employee_registration_form():
+    """Render Employee self-registration linked to an active employee email."""
+    st.subheader("Employee sign up", anchor=False)
+    st.caption("Register using the work email added by HR/Admin to request leave and check approvals.")
+
+    with st.form("employee_registration_form"):
+        work_email = st.text_input(
+            "Work email",
+            placeholder="name@company.com",
+        )
+        new_username = st.text_input(
+            "Username",
+            placeholder="Choose a username (min 3 characters)",
+        )
+        new_password = st.text_input(
+            "Password",
+            type="password",
+            placeholder="Minimum 8 characters",
+        )
+        confirm_password = st.text_input(
+            "Confirm password",
+            type="password",
+            placeholder="Re-enter your password",
+        )
+        submitted = st.form_submit_button(
+            "Register as Employee",
+            icon=":material/person_add:",
+            type="primary",
+            width="stretch",
+        )
+
+        if submitted:
+            if not work_email.strip():
+                st.error("Work email is required.")
+            elif not new_username.strip() or len(new_username.strip()) < 3:
+                st.error("Username must contain at least 3 characters.")
+            elif len(new_password) < 8:
+                st.error("Password must contain at least 8 characters.")
+            elif new_password != confirm_password:
+                st.error("Passwords do not match.")
+            else:
+                try:
+                    register_employee_user(
+                        work_email.strip(),
+                        new_username.strip(),
+                        new_password,
+                    )
+                    st.success(
+                        "Employee account created! Switch to Sign in to request leave and view approvals."
+                    )
+                except ValueError as error:
+                    st.error(str(error))
+                except Exception as error:
+                    st.error(f"Registration failed: {error}")
+
+
 def login_page():
     """Render the centered minimalist sign-in experience."""
     st.space("medium")
@@ -162,14 +219,19 @@ def login_page():
 
         with st.container(border=True):
             if admin_exists():
-                _render_login_form()
-                st.caption(
-                    ":material/lock: Initial Admin registration is closed because an Admin account already exists."
-                )
-            else:
-                login_tab, register_tab = st.tabs(["Sign in", "Admin setup"])
+                login_tab, emp_tab = st.tabs(["Sign in", "Employee sign up"])
                 with login_tab:
                     _render_login_form()
+                with emp_tab:
+                    _render_employee_registration_form()
+            else:
+                login_tab, emp_tab, register_tab = st.tabs(
+                    ["Sign in", "Employee sign up", "Admin setup"]
+                )
+                with login_tab:
+                    _render_login_form()
+                with emp_tab:
+                    _render_employee_registration_form()
                 with register_tab:
                     _render_admin_registration_form()
 

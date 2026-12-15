@@ -23,9 +23,18 @@ def create_tables():
             username TEXT UNIQUE NOT NULL,
             password_hash TEXT NOT NULL,
             role TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            employee_id INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (employee_id)
+                REFERENCES employees(employee_id)
         )
     """)
+
+    # Migrate existing users table if employee_id column is missing
+    cursor.execute("PRAGMA table_info(users)")
+    user_columns = {row[1] for row in cursor.fetchall()}
+    if "employee_id" not in user_columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN employee_id INTEGER")
 
     # 2. Departments Table
     cursor.execute("""

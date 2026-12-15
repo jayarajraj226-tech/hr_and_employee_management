@@ -51,7 +51,7 @@ def verify_password(password, stored_hash):
         return False
 
 
-def create_user(username, password, role):
+def create_user(username, password, role, employee_id=None):
     """Register a new application user."""
 
     username = username.strip()
@@ -73,9 +73,9 @@ def create_user(username, password, role):
 
             cursor.execute("""
                 INSERT INTO users
-                (username, password_hash, role)
-                VALUES (?, ?, ?)
-            """, (username, password_hash, role))
+                (username, password_hash, role, employee_id)
+                VALUES (?, ?, ?, ?)
+            """, (username, password_hash, role, employee_id))
 
             connection.commit()
 
@@ -85,6 +85,40 @@ def create_user(username, password, role):
         raise ValueError("Username already exists.")
 
 
+def register_employee_user(email, username, password):
+    """Register an Employee user account linked to an active employee email."""
+    email = email.strip().lower()
+    if not email:
+        raise ValueError("Work email is required.")
+
+    with closing(get_connection()) as connection:
+        cursor = connection.cursor()
+        cursor.execute("""
+            SELECT employee_id, first_name, last_name
+            FROM employees
+            WHERE LOWER(email) = ?
+            AND employment_status = 'Active'
+        """, (email,))
+        employee = cursor.fetchone()
+
+        if employee is None:
+            raise ValueError(
+                "No active employee record found for this email. "
+                "Ask HR/Admin to add your employee profile first."
+            )
+
+        employee_id = employee[0]
+        cursor.execute("""
+            SELECT user_id FROM users
+            WHERE employee_id = ?
+        """, (employee_id,))
+        if cursor.fetchone() is not None:
+            raise ValueError("An account is already registered for this employee.")
+
+    create_user(username, password, "Employee", employee_id=employee_id)
+    return employee_id
+
+
 def authenticate_user(username, password):
     """Authenticate user login credentials."""
 
@@ -92,7 +126,7 @@ def authenticate_user(username, password):
         cursor = connection.cursor()
 
         cursor.execute("""
-            SELECT user_id, username, password_hash, role
+            SELECT user_id, username, password_hash, role, employee_id
             FROM users
             WHERE username = ?
         """, (username.strip(),))
@@ -102,14 +136,15 @@ def authenticate_user(username, password):
     if user is None:
         return None
 
-    user_id, username, stored_hash, role = user
+    user_id, username, stored_hash, role, employee_id = user
 
     if verify_password(password, stored_hash):
 
         return {
             "user_id": user_id,
             "username": username,
-            "role": role
+            "role": role,
+            "employee_id": employee_id,
         }
 
     return None

@@ -14,11 +14,140 @@ from utils.authentication import require_role, logout
 # ==================================================
 
 
-user = require_role(["Admin", "HR"])
+user = require_role(["Admin", "HR", "Employee"])
 
 leave = Leave()
 
 st.title("Leave management", icon=":material/event_note:", anchor=False)
+
+
+def _render_employee_leave_view(current_user):
+    """Render self-service leave request and approval status view for an Employee."""
+    employee_id = current_user.get("employee_id")
+    if not employee_id:
+        st.error(
+            "Your user account is not linked to an employee profile. Please contact HR/Admin.",
+            icon=":material/error:",
+        )
+        st.stop()
+
+    st.caption("Submit leave requests and track whether HR/Admin has approved or rejected them.")
+
+    st.subheader("Request leave", icon=":material/add_circle:", anchor=False)
+    with st.form("employee_leave_form", clear_on_submit=True):
+        leave_type = st.selectbox("Leave type", Leave.LEAVE_TYPES)
+
+        col1, col2 = st.columns(2)
+        with col1:
+            start_date = st.date_input(
+                "Start date",
+                value=date.today(),
+                min_value=date.today(),
+            )
+        with col2:
+            end_date = st.date_input(
+                "End date",
+                value=date.today(),
+                min_value=date.today(),
+            )
+
+        total_days = (end_date - start_date).days + 1 if end_date >= start_date else 0
+        st.caption(f"Total leave days: **{total_days}**")
+
+        reason = st.text_area(
+            "Reason for leave",
+            placeholder="Enter the reason for requesting leave...",
+        )
+
+        submitted = st.form_submit_button(
+            "Submit leave request",
+            icon=":material/send:",
+            type="primary",
+            width="stretch",
+        )
+
+        if submitted:
+            if start_date > end_date:
+                st.error("End date cannot be before start date.")
+            elif not reason.strip():
+                st.error("Please enter a leave reason.")
+            else:
+                try:
+                    leave_id = leave.apply_leave(
+                        employee_id,
+                        leave_type,
+                        start_date.isoformat(),
+                        end_date.isoformat(),
+                        reason,
+                    )
+                    st.success(
+                        f"Leave request submitted! Leave ID: LEAVE{leave_id:04d} (Status: Pending)"
+                    )
+                    st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
+                except sqlite3.Error as error:
+                    st.error(f"Database error: {error}")
+
+    st.space("small")
+    st.subheader("My leave summary", icon=":material/summarize:", anchor=False)
+
+    total_req, pending_req, approved_req, rejected_req = leave.get_employee_leave_summary(employee_id)
+    with st.grid(4, gap="medium"):
+        st.metric("Total requests", total_req, border=True, height="stretch")
+        st.metric(":orange[:material/schedule:] Pending", pending_req, border=True, height="stretch")
+        st.metric(":green[:material/check_circle:] Approved", approved_req, border=True, height="stretch")
+        st.metric(":red[:material/cancel:] Rejected", rejected_req, border=True, height="stretch")
+
+    st.space("small")
+    st.subheader("My leave requests & approval status", icon=":material/history:", anchor=False)
+
+    my_leaves = leave.get_employee_leaves(employee_id)
+    if my_leaves:
+        status_colors = {
+            "Approved": "green",
+            "Pending": "orange",
+            "Rejected": "red",
+        }
+        leave_rows = []
+        for row in my_leaves:
+            leave_id, _, _, _, ltype, start, end, lreason, status, applied_at = row
+            days = leave.calculate_leave_days(start, end)
+            with st.container(border=True):
+                with st.container(
+                    horizontal=True,
+                    horizontal_alignment="distribute",
+                    vertical_alignment="center",
+                ):
+                    st.markdown(f"**LEAVE{leave_id:04d} · {ltype}** ({days} day{'s' if days != 1 else ''})")
+                    st.badge(status, color=status_colors.get(status, "blue"))
+                st.caption(f"{start} to {end} · Applied: {applied_at}")
+                st.write(lreason)
+
+            leave_rows.append({
+                "Leave ID": f"LEAVE{leave_id:04d}",
+                "Leave Type": ltype,
+                "Start Date": start,
+                "End Date": end,
+                "Total Days": days,
+                "Reason": lreason,
+                "Status": status,
+                "Applied At": applied_at,
+            })
+
+        st.dataframe(
+            pd.DataFrame(leave_rows),
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        st.info("You have not submitted any leave requests yet.", icon=":material/info:")
+
+
+if user["role"] == "Employee":
+    _render_employee_leave_view(user)
+    st.stop()
+
 st.caption("Manage employee leave applications and approvals.")
 
 

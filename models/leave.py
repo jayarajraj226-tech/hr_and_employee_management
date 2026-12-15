@@ -239,6 +239,46 @@ class Leave:
 
             return tuple(value or 0 for value in result)
 
+    def get_employee_leaves(self, employee_id):
+        """Return leave records for a specific employee ordered by newest first."""
+        with closing(get_connection()) as connection:
+            cursor = connection.cursor()
+            cursor.execute("""
+                SELECT
+                    l.leave_id,
+                    l.employee_id,
+                    e.first_name,
+                    e.last_name,
+                    l.leave_type,
+                    l.start_date,
+                    l.end_date,
+                    l.reason,
+                    l.status,
+                    l.applied_at
+                FROM leaves l
+                JOIN employees e
+                    ON l.employee_id = e.employee_id
+                WHERE l.employee_id = ?
+                ORDER BY l.applied_at DESC
+            """, (employee_id,))
+            return cursor.fetchall()
+
+    def get_employee_leave_summary(self, employee_id):
+        """Return (total, pending, approved, rejected) leave counts for one employee."""
+        with closing(get_connection()) as connection:
+            cursor = connection.cursor()
+            cursor.execute("""
+                SELECT
+                    COUNT(*),
+                    SUM(CASE WHEN status = 'Pending' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN status = 'Approved' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN status = 'Rejected' THEN 1 ELSE 0 END)
+                FROM leaves
+                WHERE employee_id = ?
+            """, (employee_id,))
+            result = cursor.fetchone()
+            return tuple(value or 0 for value in result)
+
     # ------------------------------------------
     # CALCULATE LEAVE DAYS
     # ------------------------------------------
