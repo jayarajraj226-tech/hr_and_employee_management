@@ -174,7 +174,7 @@ with st.grid(5, gap="small"):
 
 emp_model = Employee()
 employees = emp_model.get_all_employees()
-active_employees = [e for e in employees if e[10] == "Active"]
+active_employees = [e for e in employees if e[11] == "Active"]
 if allowed_ids is not None:
     active_employees = [e for e in active_employees if e[0] in allowed_ids]
 

@@ -5,8 +5,10 @@ import sqlite3
 
 from datetime import date
 
+from models.audit import AuditLog
 from models.employee import Employee
-from utils.authentication import require_role, logout
+from models.team import Team
+from utils.authentication import create_user, require_role
 
 
 # ==================================================
@@ -19,7 +21,16 @@ user = require_role(["Admin", "HR"])
 employee = Employee()
 
 st.title("Employee management", icon=":material/group:", anchor=False)
-st.caption("Manage company employee information.")
+st.caption("Register Employees, Team Leaders, Managers, and HR staff with optional login accounts.")
+
+if "emp_flash" in st.session_state:
+    st.success(st.session_state.pop("emp_flash"), icon=":material/check_circle:")
+
+team_model = Team()
+teams = team_model.get_all_teams()
+team_options = {"No Team": None}
+for t in teams:
+    team_options[f"TEAM{t[0]:03d} - {t[1]}"] = t[0]
 
 
 # ==================================================
@@ -84,8 +95,34 @@ with st.form("add_employee_form", clear_on_submit=True):
             step=1000.0
         )
 
+    st.divider()
+    st.caption("Workspace Role & Login Account (creates login for Employee, Team Leader, Manager, or HR)")
+    r_col1, r_col2, r_col3, r_col4 = st.columns(4)
+    with r_col1:
+        staff_role = st.selectbox(
+            "Workspace Role",
+            ["Employee", "Team Leader", "Manager", "HR"],
+        )
+    with r_col2:
+        team_name_sel = st.selectbox(
+            "Assign Team",
+            list(team_options.keys()),
+        )
+    with r_col3:
+        login_username = st.text_input(
+            "Login Username (optional)",
+            placeholder="e.g., tl_arun",
+        )
+    with r_col4:
+        login_password = st.text_input(
+            "Login Password (optional)",
+            type="password",
+            placeholder="Min 8 characters",
+        )
+
     submitted = st.form_submit_button(
         "Register Employee",
+        type="primary",
         width="stretch"
     )
 
@@ -103,9 +140,17 @@ with st.form("add_employee_form", clear_on_submit=True):
         elif joining_date < date_of_birth:
             st.error("Joining date cannot be before date of birth.")
 
+        elif (login_username.strip() and not login_password) or (login_password and not login_username.strip()):
+            st.error("Provide both Login Username and Login Password to create a login account.")
+
+        elif login_password and len(login_password) < 8:
+            st.error("Login Password must contain at least 8 characters.")
+
         else:
 
             try:
+                dept_id = department_options[department_name]
+                team_id = team_options[team_name_sel]
                 employee_id = employee.add_employee(
                     first_name.strip(),
                     last_name.strip(),
@@ -115,19 +160,37 @@ with st.form("add_employee_form", clear_on_submit=True):
                     date_of_birth.isoformat(),
                     joining_date.isoformat(),
                     job_title.strip(),
-                    department_options[department_name],
+                    dept_id,
                     salary
                 )
 
-                st.success(
-                    f"Employee registered successfully! "
-                    f"Employee ID: EMP{employee_id:04d}"
-                )
+                if team_id is not None:
+                    team_model.assign_employee(employee_id, team_id)
 
+                msg = f"Registered {staff_role}: {first_name.strip()} {last_name.strip()} (EMP{employee_id:04d})."
+
+                if login_username.strip() and login_password:
+                    create_user(
+                        login_username.strip(),
+                        login_password,
+                        staff_role,
+                        employee_id=employee_id,
+                        full_name=f"{first_name.strip()} {last_name.strip()}",
+                        department_id=dept_id,
+                        team_id=team_id,
+                    )
+                    msg += f" Login created: '{login_username.strip()}'."
+
+                AuditLog.log(user["user_id"], "ADD_EMPLOYEE", "employee", employee_id, msg)
+                st.cache_data.clear()
+                st.session_state["emp_flash"] = msg
                 st.rerun()
 
             except sqlite3.IntegrityError:
                 st.error("Email address already registered.")
+
+            except ValueError as error:
+                st.error(str(error))
 
             except sqlite3.Error as error:
                 st.error(f"Database error: {error}")
