@@ -1,0 +1,1 @@
+from migrations.migrate_v2 import run_migrations

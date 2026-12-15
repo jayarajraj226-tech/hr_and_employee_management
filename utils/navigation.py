@@ -1,5 +1,6 @@
 import streamlit as st
 
+from models.notification import Notification
 from utils.authentication import logout
 
 
@@ -7,98 +8,97 @@ def get_navigation_pages(role):
     """Return role-filtered st.Page sections for clean top navigation."""
     role = str(role or "Employee").strip()
 
-    if role == "Employee":
-        return [
-            st.Page(
-                "app_pages/5_Leave_Management.py",
-                title="Leave",
-                icon=":material/event_note:",
-                default=True,
-                help="Submit leave requests and check whether your leave has been approved or rejected.",
-            )
-        ]
-
     dashboard = st.Page(
         "app_pages/1_Dashboard.py",
         title="Dashboard",
         icon=":material/dashboard:",
         default=True,
-        help="Company overview: headcount KPIs, attendance trends, pending approvals, and recent activity.",
+        help="Role-specific workspace overview.",
+    )
+    attendance = st.Page(
+        "app_pages/4_Attendance_Management.py",
+        title="Attendance",
+        icon=":material/event_available:",
+        help="Daily check-in/out, 8-hour tracking, and attendance reports.",
+    )
+    leave = st.Page(
+        "app_pages/5_Leave_Management.py",
+        title="Leave",
+        icon=":material/event_note:",
+        help="Submit leave requests, track balances, and manage approvals.",
+    )
+    tasks = st.Page(
+        "app_pages/11_Task_Management.py",
+        title="My Tasks" if role == "Employee" else "Tasks",
+        icon=":material/task_alt:",
+        help="View, assign, and update tasks and deadlines.",
+    )
+    notifications = st.Page(
+        "app_pages/14_Notifications.py",
+        title="Notifications",
+        icon=":material/notifications:",
+        help="In-app alerts for tasks, leaves, attendance, and reviews.",
     )
 
+    if role == "Employee":
+        return [dashboard, attendance, leave, tasks, notifications]
+
+    performance = st.Page(
+        "app_pages/7_Performance_Management.py",
+        title="Performance",
+        icon=":material/trending_up:",
+        help="5-criteria employee performance evaluations and history.",
+    )
+
+    if role in ("Team Leader", "Manager"):
+        return {
+            "": [dashboard],
+            "Team & Tasks": [tasks, performance],
+            "Attendance & Leave": [attendance, leave],
+            "Alerts": [notifications],
+        }
+
+    # HR & Admin
     people_pages = [
-        st.Page(
-            "app_pages/2_Employee_Management.py",
-            title="Employees",
-            icon=":material/group:",
-            help="Add, search, update, and manage employee records.",
-        ),
-        st.Page(
-            "app_pages/3_Department_Management.py",
-            title="Departments",
-            icon=":material/apartment:",
-            help="Create, edit, and organize company departments.",
-        ),
-        st.Page(
-            "app_pages/7_Performance_Management.py",
-            title="Performance",
-            icon=":material/trending_up:",
-            help="Record and review employee performance ratings and feedback.",
-        ),
+        st.Page("app_pages/2_Employee_Management.py", title="Employees", icon=":material/group:"),
+        st.Page("app_pages/3_Department_Management.py", title="Departments", icon=":material/apartment:"),
+        st.Page("app_pages/10_Team_Management.py", title="Teams", icon=":material/groups:"),
+        performance,
     ]
-
     operations_pages = [
-        st.Page(
-            "app_pages/4_Attendance_Management.py",
-            title="Attendance",
-            icon=":material/event_available:",
-            help="Track daily check-ins, check-outs, and absences.",
-        ),
-        st.Page(
-            "app_pages/5_Leave_Management.py",
-            title="Leave",
-            icon=":material/event_note:",
-            help="Submit leave requests and approve or reject pending leave.",
-        ),
-        st.Page(
-            "app_pages/6_Payroll_Management.py",
-            title="Payroll",
-            icon=":material/payments:",
-            help="Calculate salaries, process monthly payroll, and update payment status.",
-        ),
+        attendance,
+        leave,
+        tasks,
+        st.Page("app_pages/6_Payroll_Management.py", title="Payroll", icon=":material/payments:"),
     ]
-
     insights_pages = [
-        st.Page(
-            "app_pages/8_Reports_Analytics.py",
-            title="Reports",
-            icon=":material/analytics:",
-            help="Explore workforce, attendance, leave, payroll, and performance analytics.",
-        ),
+        st.Page("app_pages/13_Employee_Activity_Reports.py", title="Activity Reports", icon=":material/monitoring:"),
+        st.Page("app_pages/8_Reports_Analytics.py", title="Analytics", icon=":material/analytics:"),
+        notifications,
     ]
 
-    if role == "Admin":
-        insights_pages.append(
-            st.Page(
-                "app_pages/9_Database_Backup.py",
-                title="Backup",
-                icon=":material/backup:",
-                help="Create and manage SQLite database backups.",
-            )
-        )
-
-    return {
+    sections = {
         "": [dashboard],
         "People": people_pages,
         "Operations": operations_pages,
         "Insights": insights_pages,
     }
 
+    if role == "Admin":
+        sections["Admin"] = [
+            st.Page("app_pages/12_User_Management.py", title="Users & Settings", icon=":material/admin_panel_settings:"),
+            st.Page("app_pages/9_Database_Backup.py", title="Backup", icon=":material/backup:"),
+            st.Page("app_pages/15_Audit_Logs.py", title="Audit Logs", icon=":material/policy:"),
+        ]
+
+    return sections
+
 
 def render_top_user_bar(user):
-    """Render a compact, non-clipping brand and user action bar."""
+    """Render a compact, non-clipping brand, alert count, and user action bar."""
     role = str(user.get("role", "Employee")).strip()
     username = str(user.get("username", "User"))
+    unread = Notification.get_unread_count(user["user_id"])
 
     with st.container(
         horizontal=True,
@@ -112,7 +112,7 @@ def render_top_user_bar(user):
             gap="small",
         ):
             st.markdown("**:violet[:material/workspaces:] WorkForce Pro**")
-            st.badge("HR Suite", color="violet")
+            st.badge("Workspace", color="violet")
 
         with st.container(
             horizontal=True,
@@ -120,6 +120,8 @@ def render_top_user_bar(user):
             width="content",
             gap="small",
         ):
+            if unread > 0:
+                st.badge(f"{unread} unread", icon=":material/notifications_active:", color="orange")
             st.badge(
                 f"{username} · {role}",
                 icon=":material/account_circle:",

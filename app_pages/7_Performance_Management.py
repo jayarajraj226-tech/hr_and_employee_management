@@ -1,275 +1,123 @@
-
-import streamlit as st
-import pandas as pd
-
 from datetime import date
+
+import pandas as pd
+import streamlit as st
+
 from models.performance import Performance
-from utils.authentication import require_role, logout
+from utils.authentication import require_role
+from utils.permissions import get_authorized_employee_ids
 
 
+user = require_role(["Admin", "HR", "Manager", "Team Leader"])
+perf = Performance()
 
-user = require_role(["Admin", "HR"])
-
-performance = Performance()
+allowed_ids = get_authorized_employee_ids(user)
+can_evaluate = user["role"] in ("Admin", "Manager", "Team Leader")
 
 st.title("Performance management", icon=":material/trending_up:", anchor=False)
-st.caption("Manage employee performance reviews and feedback.")
-
-# --------------------------------
-# ADD PERFORMANCE REVIEW
-# --------------------------------
-
-st.subheader("Add Performance Review")
-
-employees = performance.get_employees()
-
-if not employees:
-    st.warning("No active employees found. Add employees first.")
+if user["role"] in ("Admin", "HR"):
+    st.caption("Company-wide employee performance evaluations submitted by Team Leaders and Managers.")
 else:
-    employee_options = {
-        f"{emp[1]} {emp[2]} - {emp[3]} (EMP{emp[0]:04d})": emp[0]
-        for emp in employees
-    }
+    st.caption(f"Evaluate employees in your assigned {user['role']} team and submit ratings to HR.")
 
-    with st.form("performance_form"):
+total, avg_rating, high_cnt, low_cnt = perf.get_performance_summary(allowed_ids)
+with st.grid(4, gap="medium"):
+    st.metric("Total evaluations", total, border=True, height="stretch")
+    st.metric("Average rating", f"{avg_rating}/5" if total else "—", border=True, height="stretch")
+    st.metric(":green[:material/star:] High performers (4+)", high_cnt, border=True, height="stretch")
+    st.metric(":orange[:material/trending_down:] Needs support (≤2)", low_cnt, border=True, height="stretch")
 
-        selected_employee = st.selectbox(
-            "Select Employee",
-            options=list(employee_options.keys())
-        )
+st.space("small")
 
-        col1, col2 = st.columns(2)
-
-        with col1:
-            review_date = st.date_input(
-                "Review Date",
-                value=date.today(),
-                max_value=date.today()
-            )
-
-        with col2:
-            rating = st.select_slider(
-                "Performance Rating",
-                options=[1, 2, 3, 4, 5],
-                value=3
-            )
-
-        rating_labels = {
-            1: "Poor",
-            2: "Needs Improvement",
-            3: "Average",
-            4: "Good",
-            5: "Excellent"
-        }
-
-        st.info(
-            f"Selected Rating: {rating}/5 - "
-            f"{rating_labels[rating]}"
-        )
-
-        comments = st.text_area(
-            "Review Comments",
-            placeholder="Enter employee performance feedback..."
-        )
-
-        submitted = st.form_submit_button(
-            "Submit Performance Review",
-            width="stretch"
-        )
-
-        if submitted:
-            try:
-                employee_id = employee_options[selected_employee]
-
-                review_id = performance.add_review(
-                    employee_id,
-                    review_date.isoformat(),
-                    rating,
-                    comments
-                )
-
-                st.success(
-                    f"Performance review added successfully! "
-                    f"Review ID: {review_id}"
-                )
-
-                st.rerun()
-
-            except ValueError as error:
-                st.error(str(error))
-
-            except Exception as error:
-                st.error(f"Unable to add review: {error}")
-
-
-st.divider()
-
-# --------------------------------
-# PERFORMANCE SUMMARY
-# --------------------------------
-
-st.subheader("Performance Overview")
-
-total, average, high, low = (
-    performance.get_performance_summary()
-)
-
-col1, col2, col3, col4 = st.columns(4)
-
-col1.metric("Total Reviews", total, border=True)
-col2.metric("Average Rating", f"{average}/5", border=True)
-col3.metric("High Ratings (4–5)", high, border=True)
-col4.metric("Low Ratings (1–2)", low, border=True)
-
-st.divider()
-
-# --------------------------------
-# PERFORMANCE RECORDS
-# --------------------------------
-
-st.subheader("Performance Review Records")
-
-reviews = performance.get_all_reviews()
-
-if reviews:
-
-    columns = [
-        "Review ID",
-        "Employee ID",
-        "First Name",
-        "Last Name",
-        "Job Title",
-        "Department",
-        "Review Date",
-        "Rating",
-        "Comments"
-    ]
-
-    df = pd.DataFrame(reviews, columns=columns)
-
-    df["Employee ID"] = df["Employee ID"].apply(
-        lambda value: f"EMP{value:04d}"
-    )
-
-    df["Rating"] = df["Rating"].apply(
-        lambda value: f"{value}/5"
-    )
-
-    st.dataframe(
-        df,
-        width="stretch",
-        hide_index=True
-    )
-
-    csv_data = pd.DataFrame(
-        reviews, columns=columns
-    ).to_csv(index=False).encode("utf-8")
-
-    st.download_button(
-        "Download Performance Report",
-        data=csv_data,
-        file_name="performance_report.csv",
-        mime="text/csv"
-    )
-
-else:
-    st.info("No performance reviews available yet.")
-
-st.divider()
-
-# --------------------------------
-# EMPLOYEE PERFORMANCE HISTORY
-# --------------------------------
-
-st.subheader("Employee Performance History")
-
-if employees:
-
-    history_employee = st.selectbox(
-        "Choose Employee",
-        options=list(employee_options.keys()),
-        key="history_employee"
-    )
-
-    employee_id = employee_options[history_employee]
-
-    history = performance.get_employee_reviews(employee_id)
-
-    if history:
-
-        history_df = pd.DataFrame(
-            history,
-            columns=[
-                "Review ID",
-                "Review Date",
-                "Rating",
-                "Comments"
-            ]
-        )
-
-        st.dataframe(
-            history_df,
-            width="stretch",
-            hide_index=True
-        )
-
-        employee_average = sum(
-            item[2] for item in history
-        ) / len(history)
-
-        st.metric(
-            "Employee Average Rating",
-            f"{employee_average:.2f}/5",
-            border=True
-        )
-
-    else:
-        st.info("No performance history for this employee.")
-
-
-st.divider()
-
-# --------------------------------
-# DELETE REVIEW
-# --------------------------------
-
-st.subheader("Delete Performance Review")
-
-if reviews:
-
-    review_options = {
-        f"Review #{review[0]} - "
-        f"{review[2]} {review[3]} - {review[6]}": review[0]
-        for review in reviews
-    }
-
-    selected_review = st.selectbox(
-        "Select Review to Delete",
-        options=list(review_options.keys())
-    )
-
-    confirm_delete = st.checkbox(
-        "I confirm that I want to delete this review."
-    )
-
-    if st.button("Delete Review", type="primary"):
-
-        if confirm_delete:
-
-            deleted = performance.delete_review(
-                review_options[selected_review]
-            )
-
-            if deleted:
-                st.success("Performance review deleted successfully!")
-                st.rerun()
-            else:
-                st.error("Review not found.")
-
+if can_evaluate:
+    employees = perf.get_employees(allowed_ids)
+    with st.expander("Submit employee performance evaluation", icon=":material/rate_review:", expanded=False):
+        if not employees:
+            st.warning("No active employees are assigned to your scope yet.")
         else:
-            st.warning("Please confirm before deleting.")
+            emp_opts = {
+                f"EMP{e[0]:04d} - {e[1]} {e[2]} ({e[3] or 'Staff'})": e[0]
+                for e in employees
+            }
+            default_period = date.today().strftime("%Y-%m")
 
-# --------------------------------
-# LOGOUT
-# --------------------------------
+            with st.form("perf_eval_form", clear_on_submit=True):
+                c_top1, c_top2 = st.columns(2)
+                with c_top1:
+                    sel_emp = st.selectbox("Select employee", list(emp_opts.keys()))
+                with c_top2:
+                    review_period = st.text_input("Review period", value=default_period, placeholder="e.g., 2026-12 or Q4-2026")
 
+                st.caption("Rate each criterion from 1 (Poor) to 5 (Excellent):")
+                r1, r2, r3, r4, r5 = st.columns(5)
+                with r1:
+                    s_task = st.selectbox("Task completion", [1, 2, 3, 4, 5], index=2)
+                with r2:
+                    s_qual = st.selectbox("Work quality", [1, 2, 3, 4, 5], index=2)
+                with r3:
+                    s_punc = st.selectbox("Punctuality", [1, 2, 3, 4, 5], index=2)
+                with r4:
+                    s_comm = st.selectbox("Communication", [1, 2, 3, 4, 5], index=2)
+                with r5:
+                    s_team = st.selectbox("Teamwork", [1, 2, 3, 4, 5], index=2)
+
+                feedback = st.text_area("Written feedback", placeholder="Key strengths and achievements...")
+                suggestions = st.text_area("Improvement suggestions (optional)", placeholder="Areas for growth...")
+                allow_revise = st.checkbox("Revise existing review if already submitted for this period")
+
+                if st.form_submit_button("Submit evaluation", icon=":material/send:", type="primary", width="stretch"):
+                    try:
+                        rid, overall = perf.submit_evaluation(
+                            emp_opts[sel_emp],
+                            user["user_id"],
+                            user["role"],
+                            review_period,
+                            s_task,
+                            s_qual,
+                            s_punc,
+                            s_comm,
+                            s_team,
+                            feedback,
+                            improvement_suggestions=suggestions,
+                            allow_revise=allow_revise,
+                        )
+                        st.success(f"Evaluation REV{rid:04d} saved! Overall rating: {overall}/5")
+                        st.rerun()
+                    except ValueError as err:
+                        st.error(str(err))
+
+st.subheader("Evaluation history", icon=":material/fact_check:", anchor=False)
+evals = perf.get_evaluations(allowed_ids)
+if evals:
+    df = pd.DataFrame(
+        [
+            {
+                "Review ID": f"REV{r[0]:04d}",
+                "Employee ID": f"EMP{r[1]:04d}",
+                "Employee": r[2],
+                "Department": r[3],
+                "Reviewer": f"{r[4]} ({r[5]})",
+                "Period": r[6],
+                "Task": r[7],
+                "Quality": r[8],
+                "Punctuality": r[9],
+                "Comm.": r[10],
+                "Teamwork": r[11],
+                "Overall": r[12],
+                "Status": r[15],
+                "Feedback": r[13],
+                "Submitted": r[16],
+            }
+            for r in evals
+        ]
+    )
+    st.dataframe(df, width="stretch", hide_index=True)
+    st.download_button(
+        "Export evaluations CSV",
+        data=df.to_csv(index=False).encode("utf-8"),
+        file_name="performance_evaluations.csv",
+        mime="text/csv",
+        icon=":material/download:",
+    )
+else:
+    st.info("No performance evaluations recorded yet.", icon=":material/info:")

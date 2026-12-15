@@ -11,7 +11,7 @@ from database import get_connection
 # Password hashing configuration
 ITERATIONS = 600000
 
-ALLOWED_ROLES = ("Admin", "HR", "Employee")
+ALLOWED_ROLES = ("Admin", "HR", "Manager", "Team Leader", "Employee")
 
 
 def hash_password(password):
@@ -51,7 +51,16 @@ def verify_password(password, stored_hash):
         return False
 
 
-def create_user(username, password, role, employee_id=None, company_gmail=None):
+def create_user(
+    username,
+    password,
+    role,
+    employee_id=None,
+    company_gmail=None,
+    full_name=None,
+    department_id=None,
+    team_id=None,
+):
     """Register a new application user."""
 
     username = username.strip()
@@ -66,6 +75,7 @@ def create_user(username, password, role, employee_id=None, company_gmail=None):
         raise ValueError("Invalid user role.")
 
     normalized_gmail = company_gmail.strip().lower() if company_gmail and company_gmail.strip() else None
+    normalized_name = full_name.strip() if full_name and full_name.strip() else None
     password_hash = hash_password(password)
 
     try:
@@ -74,13 +84,23 @@ def create_user(username, password, role, employee_id=None, company_gmail=None):
 
             cursor.execute("""
                 INSERT INTO users
-                (username, password_hash, role, employee_id, company_gmail)
-                VALUES (?, ?, ?, ?, ?)
-            """, (username, password_hash, role, employee_id, normalized_gmail))
+                (username, password_hash, role, employee_id, company_gmail, full_name, department_id, team_id, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+            """, (
+                username,
+                password_hash,
+                role,
+                employee_id,
+                normalized_gmail,
+                normalized_name,
+                department_id,
+                team_id,
+            ))
 
+            user_id = cursor.lastrowid
             connection.commit()
 
-        return True
+        return user_id
 
     except sqlite3.IntegrityError:
         raise ValueError("Username already exists.")
@@ -136,7 +156,8 @@ def authenticate_user(username, password, company_gmail=None):
         cursor = connection.cursor()
 
         cursor.execute("""
-            SELECT user_id, username, password_hash, role, employee_id, company_gmail
+            SELECT user_id, username, password_hash, role, employee_id, company_gmail,
+                   is_active, full_name, department_id, team_id
             FROM users
             WHERE username = ?
         """, (username.strip(),))
@@ -146,10 +167,24 @@ def authenticate_user(username, password, company_gmail=None):
         if user is None:
             return None
 
-        user_id, db_username, stored_hash, role, employee_id, stored_gmail = user
+        (
+            user_id,
+            db_username,
+            stored_hash,
+            role,
+            employee_id,
+            stored_gmail,
+            is_active,
+            full_name,
+            department_id,
+            team_id,
+        ) = user
 
         if not verify_password(password, stored_hash):
             return None
+
+        if not is_active:
+            raise ValueError("This user account has been deactivated. Contact Admin.")
 
         provided_gmail = (
             company_gmail.strip().lower()
@@ -185,7 +220,68 @@ def authenticate_user(username, password, company_gmail=None):
             "role": role,
             "employee_id": employee_id,
             "company_gmail": stored_gmail,
+            "full_name": full_name or db_username,
+            "department_id": department_id,
+            "team_id": team_id,
         }
+
+
+def get_all_users():
+    """Return all user accounts without exposing password hashes."""
+    with closing(get_connection()) as connection:
+        cursor = connection.cursor()
+        cursor.execute("""
+            SELECT u.user_id, u.username, u.full_name, u.role, u.is_active,
+                   u.employee_id, u.department_id, u.team_id, u.company_gmail, u.created_at
+            FROM users u
+            ORDER BY u.user_id ASC
+        """)
+        return cursor.fetchall()
+
+
+def get_users_by_role(role):
+    """Return active users matching a role."""
+    with closing(get_connection()) as connection:
+        cursor = connection.cursor()
+        cursor.execute("""
+            SELECT user_id, username, COALESCE(full_name, username)
+            FROM users
+            WHERE role = ? AND is_active = 1
+            ORDER BY username
+        """, (role,))
+        return cursor.fetchall()
+
+
+def update_user_account(user_id, role, is_active, full_name=None, employee_id=None, department_id=None, team_id=None, company_gmail=None):
+    """Update user role, active flag, and assignments."""
+    if role not in ALLOWED_ROLES:
+        raise ValueError("Invalid user role.")
+    normalized_gmail = company_gmail.strip().lower() if company_gmail and company_gmail.strip() else None
+    with closing(get_connection()) as connection:
+        cursor = connection.cursor()
+        cursor.execute("""
+            UPDATE users
+            SET role = ?, is_active = ?, full_name = ?, employee_id = ?,
+                department_id = ?, team_id = ?, company_gmail = ?
+            WHERE user_id = ?
+        """, (role, 1 if is_active else 0, full_name, employee_id, department_id, team_id, normalized_gmail, user_id))
+        connection.commit()
+        return cursor.rowcount > 0
+
+
+def reset_user_password(user_id, new_password):
+    """Reset a user's password securely."""
+    if len(new_password) < 8:
+        raise ValueError("Password must contain at least 8 characters.")
+    password_hash = hash_password(new_password)
+    with closing(get_connection()) as connection:
+        cursor = connection.cursor()
+        cursor.execute(
+            "UPDATE users SET password_hash = ? WHERE user_id = ?",
+            (password_hash, user_id),
+        )
+        connection.commit()
+        return cursor.rowcount > 0
 
 
 def require_login():

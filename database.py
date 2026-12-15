@@ -1,6 +1,7 @@
 
 import sqlite3
 from config import DATABASE_PATH
+from migrations.migrate_v2 import run_migrations
 
 
 def get_connection():
@@ -158,6 +159,7 @@ def create_tables():
     """)
 
     connection.commit()
+    run_migrations(connection)
     connection.close()
 
     print("All database tables created successfully!")
