@@ -12,11 +12,11 @@ from models.team import Team
 from utils.authentication import create_user, require_role
 
 
-def _resolve_department_id(selected_name, manual_name, dept_options):
-    """Return existing department_id or create a new department if manually entered."""
+def _resolve_department_id(manual_name, dept_options):
+    """Return existing department_id, create a new department, or return None if blank."""
     clean_manual = (manual_name or "").strip()
     if not clean_manual:
-        return dept_options[selected_name]
+        return None
 
     for existing_name, existing_id in dept_options.items():
         if existing_id is not None and existing_name.lower() == clean_manual.lower():
@@ -98,13 +98,9 @@ with st.form("add_employee_form", clear_on_submit=True):
             value=date.today()
         )
 
-        department_name = st.selectbox(
+        department_input = st.text_input(
             "Department",
-            list(department_options.keys())
-        )
-        manual_department = st.text_input(
-            "Or Enter Department Manually",
-            placeholder="e.g., Engineering, Finance, HR"
+            placeholder="e.g., Data Engineer, Engineering, HR"
         )
 
         salary = st.number_input(
@@ -168,7 +164,7 @@ with st.form("add_employee_form", clear_on_submit=True):
         else:
 
             try:
-                dept_id = _resolve_department_id(department_name, manual_department, department_options)
+                dept_id = _resolve_department_id(department_input, department_options)
                 team_id = team_options[team_name_sel]
                 employee_id = employee.add_employee(
                     first_name.strip(),
@@ -423,17 +419,10 @@ if employees:
                 value=date.fromisoformat(selected[7])
             )
 
-            department_names = list(department_options.keys())
-
-            new_department = st.selectbox(
+            new_department = st.text_input(
                 "Department",
-                department_names,
-                index=department_names.index(current_department)
-            )
-            new_manual_department = st.text_input(
-                "Or Enter Department Manually",
-                placeholder="Type a department name to assign/create",
-                key="upd_manual_dept",
+                value="" if current_department == "No Department" else current_department,
+                placeholder="e.g., Data Engineer, Engineering, HR",
             )
 
             new_salary = st.number_input(
@@ -475,7 +464,7 @@ if employees:
                 try:
 
                     resolved_dept_id = _resolve_department_id(
-                        new_department, new_manual_department, department_options
+                        new_department, department_options
                     )
                     updated = employee.update_employee(
                         selected[0],
