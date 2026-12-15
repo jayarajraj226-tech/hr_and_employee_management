@@ -6,6 +6,7 @@ from models.department import Department
 from models.employee import Employee
 from models.settings import SystemSettings
 from models.team import Team
+from utils.demo_seed import seed_demo_workspace
 from utils.authentication import (
     ALLOWED_ROLES,
     create_user,
@@ -204,3 +205,14 @@ with tab_settings:
             AuditLog.log(user["user_id"], "UPDATE_SETTINGS", "system_settings", "global", "Updated workspace policies")
             st.success("System settings saved!")
             st.rerun()
+
+    if is_primary_admin:
+        st.space("small")
+        with st.container(border=True):
+            st.markdown("**Demo Workspace Data**")
+            st.caption("Populate sample Manager (`mgr_rajesh`), Team Leader (`tl_meera`), Employees (`asha_emp`, `vikram_emp`), Attendance, Leaves, Tasks, and Reviews.")
+            if st.button("Load sample demo data", icon=":material/dataset:", type="secondary"):
+                seed_demo_workspace(actor_user_id=user["user_id"])
+                st.cache_data.clear()
+                st.success("Sample demo data loaded!")
+                st.rerun()

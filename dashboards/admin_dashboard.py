@@ -6,6 +6,7 @@ import streamlit as st
 from database import get_connection
 from models.notification import Notification
 from models.task import Task
+from utils.demo_seed import seed_demo_workspace
 
 
 @st.cache_data(ttl="1m", max_entries=50)
@@ -79,6 +80,19 @@ def render_admin_dashboard(user):
     )
 
     data = get_admin_dashboard_data()
+    if data["total"] == 0:
+        with st.container(border=True):
+            with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+                st.info(
+                    "Your cloud workspace has no employees yet. Load sample Manager, Team Leader, "
+                    "Employee, Attendance, Leave, Task, and Performance data in one click.",
+                    icon=":material/rocket_launch:",
+                )
+                if st.button("Load sample demo data", icon=":material/dataset:", type="primary"):
+                    seed_demo_workspace(actor_user_id=user["user_id"])
+                    st.cache_data.clear()
+                    st.success("Sample workspace data loaded!")
+                    st.rerun()
     t_total, t_assigned, t_prog, t_done, t_overdue = Task().get_task_summary()
     unread = Notification.get_unread_count(user["user_id"])
 
