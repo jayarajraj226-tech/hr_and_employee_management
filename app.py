@@ -355,4 +355,8 @@ if "user" in st.session_state:
     render_top_user_bar(user)
     page.run()
 else:
-    login_page()
+    page = st.navigation(
+        [st.Page(login_page, title="Sign in", icon=":material/login:")],
+        position="hidden",
+    )
+    page.run()
