@@ -6,9 +6,24 @@ import sqlite3
 from datetime import date
 
 from models.audit import AuditLog
+from models.department import Department
 from models.employee import Employee
 from models.team import Team
 from utils.authentication import create_user, require_role
+
+
+def _resolve_department_id(selected_name, manual_name, dept_options):
+    """Return existing department_id or create a new department if manually entered."""
+    clean_manual = (manual_name or "").strip()
+    if not clean_manual:
+        return dept_options[selected_name]
+
+    for existing_name, existing_id in dept_options.items():
+        if existing_id is not None and existing_name.lower() == clean_manual.lower():
+            return existing_id
+
+    dept_model = Department()
+    return dept_model.add_department(clean_manual, "")
 
 
 # ==================================================
@@ -87,6 +102,10 @@ with st.form("add_employee_form", clear_on_submit=True):
             "Department",
             list(department_options.keys())
         )
+        manual_department = st.text_input(
+            "Or Enter Department Manually",
+            placeholder="e.g., Engineering, Finance, HR"
+        )
 
         salary = st.number_input(
             "Monthly Salary",
@@ -149,7 +168,7 @@ with st.form("add_employee_form", clear_on_submit=True):
         else:
 
             try:
-                dept_id = department_options[department_name]
+                dept_id = _resolve_department_id(department_name, manual_department, department_options)
                 team_id = team_options[team_name_sel]
                 employee_id = employee.add_employee(
                     first_name.strip(),
@@ -411,6 +430,11 @@ if employees:
                 department_names,
                 index=department_names.index(current_department)
             )
+            new_manual_department = st.text_input(
+                "Or Enter Department Manually",
+                placeholder="Type a department name to assign/create",
+                key="upd_manual_dept",
+            )
 
             new_salary = st.number_input(
                 "Monthly Salary",
@@ -450,6 +474,9 @@ if employees:
 
                 try:
 
+                    resolved_dept_id = _resolve_department_id(
+                        new_department, new_manual_department, department_options
+                    )
                     updated = employee.update_employee(
                         selected[0],
                         new_first_name.strip(),
@@ -460,7 +487,7 @@ if employees:
                         new_dob.isoformat(),
                         new_joining_date.isoformat(),
                         new_job_title.strip(),
-                        department_options[new_department],
+                        resolved_dept_id,
                         new_salary,
                         new_status
                     )
