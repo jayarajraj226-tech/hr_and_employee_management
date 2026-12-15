@@ -51,7 +51,7 @@ def verify_password(password, stored_hash):
         return False
 
 
-def create_user(username, password, role, employee_id=None):
+def create_user(username, password, role, employee_id=None, company_gmail=None):
     """Register a new application user."""
 
     username = username.strip()
@@ -65,6 +65,7 @@ def create_user(username, password, role, employee_id=None):
     if role not in ALLOWED_ROLES:
         raise ValueError("Invalid user role.")
 
+    normalized_gmail = company_gmail.strip().lower() if company_gmail and company_gmail.strip() else None
     password_hash = hash_password(password)
 
     try:
@@ -73,9 +74,9 @@ def create_user(username, password, role, employee_id=None):
 
             cursor.execute("""
                 INSERT INTO users
-                (username, password_hash, role, employee_id)
-                VALUES (?, ?, ?, ?)
-            """, (username, password_hash, role, employee_id))
+                (username, password_hash, role, employee_id, company_gmail)
+                VALUES (?, ?, ?, ?, ?)
+            """, (username, password_hash, role, employee_id, normalized_gmail))
 
             connection.commit()
 
@@ -119,35 +120,72 @@ def register_employee_user(email, username, password):
     return employee_id
 
 
-def authenticate_user(username, password):
-    """Authenticate user login credentials."""
+def _is_employee_email(cursor, email):
+    """Return True if the given email belongs to an employee record."""
+    cursor.execute(
+        "SELECT 1 FROM employees WHERE LOWER(email) = ?",
+        (email.strip().lower(),),
+    )
+    return cursor.fetchone() is not None
+
+
+def authenticate_user(username, password, company_gmail=None):
+    """Authenticate user login credentials and validate HR/Admin company Gmail."""
 
     with closing(get_connection()) as connection:
         cursor = connection.cursor()
 
         cursor.execute("""
-            SELECT user_id, username, password_hash, role, employee_id
+            SELECT user_id, username, password_hash, role, employee_id, company_gmail
             FROM users
             WHERE username = ?
         """, (username.strip(),))
 
         user = cursor.fetchone()
 
-    if user is None:
-        return None
+        if user is None:
+            return None
 
-    user_id, username, stored_hash, role, employee_id = user
+        user_id, db_username, stored_hash, role, employee_id, stored_gmail = user
 
-    if verify_password(password, stored_hash):
+        if not verify_password(password, stored_hash):
+            return None
+
+        provided_gmail = (
+            company_gmail.strip().lower()
+            if company_gmail and company_gmail.strip()
+            else None
+        )
+
+        if role in ("Admin", "HR") and provided_gmail:
+            if "@" not in provided_gmail or "." not in provided_gmail.split("@")[-1]:
+                raise ValueError("Please enter a valid Company Gmail ID.")
+
+            if _is_employee_email(cursor, provided_gmail):
+                raise ValueError(
+                    "Employee email addresses cannot be used as the HR/Admin Company Gmail."
+                )
+
+            if stored_gmail and stored_gmail.lower() != provided_gmail:
+                raise ValueError(
+                    "Company Gmail ID does not match the authorized HR/Admin Gmail account."
+                )
+
+            if not stored_gmail:
+                cursor.execute(
+                    "UPDATE users SET company_gmail = ? WHERE user_id = ?",
+                    (provided_gmail, user_id),
+                )
+                connection.commit()
+                stored_gmail = provided_gmail
 
         return {
             "user_id": user_id,
-            "username": username,
+            "username": db_username,
             "role": role,
             "employee_id": employee_id,
+            "company_gmail": stored_gmail,
         }
-
-    return None
 
 
 def require_login():

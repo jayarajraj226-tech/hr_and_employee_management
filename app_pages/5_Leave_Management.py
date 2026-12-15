@@ -6,7 +6,16 @@ import sqlite3
 from datetime import date
 
 from models.leave import Leave
-from utils.authentication import require_role, logout
+from utils.authentication import require_role
+from utils.gmail_service import (
+    build_auth_url,
+    disconnect_gmail,
+    get_active_hr_gmail,
+    get_connected_gmail,
+    is_oauth_configured,
+    send_leave_decision_email,
+    sync_leave_requests_from_gmail,
+)
 
 
 # ==================================================
@@ -32,6 +41,13 @@ def _render_employee_leave_view(current_user):
         st.stop()
 
     st.caption("Submit leave requests and track whether HR/Admin has approved or rejected them.")
+
+    hr_gmail = get_active_hr_gmail()
+    if hr_gmail:
+        st.info(
+            f"You can also email leave requests to **{hr_gmail}** from your registered work email.",
+            icon=":material/mail:",
+        )
 
     st.subheader("Request leave", icon=":material/add_circle:", anchor=False)
     with st.form("employee_leave_form", clear_on_submit=True):
@@ -149,6 +165,57 @@ if user["role"] == "Employee":
     st.stop()
 
 st.caption("Manage employee leave applications and approvals.")
+
+connected_gmail = get_connected_gmail(user["user_id"])
+with st.container(border=True):
+    with st.container(
+        horizontal=True,
+        horizontal_alignment="distribute",
+        vertical_alignment="center",
+    ):
+        with st.container(horizontal=True, vertical_alignment="center", width="content", gap="small"):
+            st.markdown("**:material/mail: Company Gmail Integration**")
+            if connected_gmail:
+                st.badge(
+                    f"Connected · {connected_gmail['gmail_address']}",
+                    icon=":material/verified:",
+                    color="green",
+                )
+            else:
+                st.badge("Not connected", icon=":material/link_off:", color="orange")
+
+        with st.container(horizontal=True, vertical_alignment="center", width="content", gap="small"):
+            if connected_gmail:
+                if st.button("Sync leave emails", icon=":material/sync:", type="primary"):
+                    try:
+                        result = sync_leave_requests_from_gmail(user["user_id"])
+                        st.success(
+                            f"Synced Gmail inbox: {result['imported']} new leave request(s) imported, "
+                            f"{result['skipped']} skipped.",
+                            icon=":material/check_circle:",
+                        )
+                        for err in result["errors"]:
+                            st.warning(err)
+                        if result["imported"] > 0:
+                            st.rerun()
+                    except Exception as error:
+                        st.error(f"Gmail sync failed: {error}", icon=":material/error:")
+                if st.button("Disconnect", icon=":material/link_off:"):
+                    disconnect_gmail(user["user_id"])
+                    st.rerun()
+            elif is_oauth_configured():
+                auth_url = build_auth_url(
+                    user["user_id"],
+                    user.get("company_gmail") or "",
+                )
+                st.link_button(
+                    "Connect Company Gmail",
+                    auth_url,
+                    icon=":material/open_in_new:",
+                    type="primary",
+                )
+            else:
+                st.caption("Configure `[google_oauth]` in Streamlit Secrets to enable Gmail sync.")
 
 
 # ==================================================
@@ -352,6 +419,22 @@ if pending_leaves:
                 )
 
                 if updated:
+                    if connected_gmail:
+                        contact = leave.get_employee_contact(selected[1])
+                        if contact and contact[0]:
+                            try:
+                                send_leave_decision_email(
+                                    user["user_id"],
+                                    contact[0],
+                                    contact[1],
+                                    selected[0],
+                                    selected[4],
+                                    selected[5],
+                                    selected[6],
+                                    "Approved",
+                                )
+                            except Exception as mail_err:
+                                st.warning(f"Approved in system, but email notification failed: {mail_err}")
 
                     st.success("Leave approved successfully!")
                     st.rerun()
@@ -379,6 +462,22 @@ if pending_leaves:
                 )
 
                 if updated:
+                    if connected_gmail:
+                        contact = leave.get_employee_contact(selected[1])
+                        if contact and contact[0]:
+                            try:
+                                send_leave_decision_email(
+                                    user["user_id"],
+                                    contact[0],
+                                    contact[1],
+                                    selected[0],
+                                    selected[4],
+                                    selected[5],
+                                    selected[6],
+                                    "Rejected",
+                                )
+                            except Exception as mail_err:
+                                st.warning(f"Rejected in system, but email notification failed: {mail_err}")
 
                     st.warning("Leave request rejected.")
                     st.rerun()

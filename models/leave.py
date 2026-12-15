@@ -279,6 +279,20 @@ class Leave:
             result = cursor.fetchone()
             return tuple(value or 0 for value in result)
 
+    def get_employee_contact(self, employee_id):
+        """Return (email, full_name) for an employee_id."""
+        with closing(get_connection()) as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """
+                SELECT email, first_name || ' ' || last_name
+                FROM employees
+                WHERE employee_id = ?
+                """,
+                (employee_id,),
+            )
+            return cursor.fetchone()
+
     # ------------------------------------------
     # CALCULATE LEAVE DAYS
     # ------------------------------------------

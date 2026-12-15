@@ -7,6 +7,13 @@ from utils.authentication import (
     create_user,
     register_employee_user,
 )
+from utils.gmail_service import (
+    build_auth_url,
+    exchange_code_for_tokens,
+    get_active_hr_gmail,
+    get_connected_gmail,
+    is_oauth_configured,
+)
 from utils.navigation import (
     get_navigation_pages,
     render_top_user_bar,
@@ -53,9 +60,10 @@ def ensure_admin_from_secrets():
         return
     username = str(admin_cfg.get("username", "")).strip()
     password = str(admin_cfg.get("password", ""))
+    company_gmail = str(admin_cfg.get("company_gmail", "")).strip() or None
     if username and len(password) >= 8:
         try:
-            create_user(username, password, "Admin")
+            create_user(username, password, "Admin", company_gmail=company_gmail)
         except ValueError:
             pass
 
@@ -63,38 +71,131 @@ def ensure_admin_from_secrets():
 init_db()
 
 
+def _handle_gmail_oauth_callback():
+    """Process Google OAuth 2.0 redirect callback if code and state are present."""
+    if "code" in st.query_params and "state" in st.query_params:
+        code = st.query_params["code"]
+        state = st.query_params["state"]
+        try:
+            gmail = exchange_code_for_tokens(code, state)
+            st.session_state["gmail_flash"] = (
+                "success",
+                f"Company Gmail connected & verified: {gmail}",
+            )
+        except Exception as error:
+            st.session_state["gmail_flash"] = (
+                "error",
+                f"Gmail verification failed: {error}",
+            )
+        finally:
+            st.query_params.clear()
+        st.rerun()
+
+
+_handle_gmail_oauth_callback()
+
+
 def _render_login_form():
-    """Render the shared sign-in form."""
+    """Render the shared sign-in form with Company Gmail ID & OAuth status."""
     st.subheader("Welcome back", anchor=False)
     st.caption("Sign in with your WorkForce Pro credentials.")
 
+    if "gmail_flash" in st.session_state:
+        level, msg = st.session_state.pop("gmail_flash")
+        if level == "success":
+            st.success(msg, icon=":material/check_circle:")
+        else:
+            st.error(msg, icon=":material/error:")
+
+    active_gmail = get_active_hr_gmail()
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.caption("HR Company Gmail:")
+        if active_gmail:
+            st.badge(f"Connected · {active_gmail}", icon=":material/verified:", color="green")
+        else:
+            st.badge("Not connected", icon=":material/link_off:", color="orange")
+
     with st.form("login_form"):
         username = st.text_input(
-            "Username",
-            placeholder="Enter your username",
+            "Admin Name / Username",
+            placeholder="Enter your admin name or username",
+        )
+        company_gmail = st.text_input(
+            "Company Gmail ID",
+            value=active_gmail or "",
+            placeholder="hr@company.com (required for HR/Admin Gmail sync)",
         )
         password = st.text_input(
             "Password",
             type="password",
             placeholder="Enter your password",
         )
-        submitted = st.form_submit_button(
-            "Sign in",
-            icon=":material/login:",
-            type="primary",
-            width="stretch",
-        )
+        col_login, col_connect = st.columns(2)
+        with col_login:
+            submitted = st.form_submit_button(
+                "Login",
+                icon=":material/login:",
+                type="primary",
+                width="stretch",
+            )
+        with col_connect:
+            verify_gmail = st.form_submit_button(
+                "Connect / Verify Gmail",
+                icon=":material/mark_email_read:",
+                width="stretch",
+            )
 
-        if submitted:
+        if submitted or verify_gmail:
             if not username.strip() or not password:
-                st.error("Please enter username and password.")
+                st.error("Please enter Admin Name / Username and Password.")
             else:
-                user = authenticate_user(username.strip(), password)
-                if user:
-                    st.session_state["user"] = user
-                    st.rerun()
-                else:
-                    st.error("Invalid username or password.")
+                try:
+                    user = authenticate_user(
+                        username.strip(),
+                        password,
+                        company_gmail=company_gmail,
+                    )
+                    if user:
+                        if verify_gmail:
+                            if user["role"] not in ("Admin", "HR"):
+                                st.error("Only authorized Admin/HR accounts can connect company Gmail.")
+                            elif not company_gmail.strip():
+                                st.error("Enter your Company Gmail ID to connect.")
+                            else:
+                                st.session_state["pending_gmail_connect"] = {
+                                    "user_id": user["user_id"],
+                                    "gmail": company_gmail.strip().lower(),
+                                }
+                                st.session_state["user"] = user
+                        else:
+                            st.session_state["user"] = user
+                            st.rerun()
+                    else:
+                        st.error("Invalid username or password.")
+                except ValueError as error:
+                    st.error(str(error))
+
+    pending = st.session_state.get("pending_gmail_connect")
+    if pending:
+        if is_oauth_configured():
+            auth_url = build_auth_url(pending["user_id"], pending["gmail"])
+            st.info(
+                f"Click below to verify **{pending['gmail']}** with Google OAuth 2.0:",
+                icon=":material/verified_user:",
+            )
+            st.link_button(
+                "Continue with Google OAuth 2.0",
+                auth_url,
+                icon=":material/open_in_new:",
+                type="primary",
+                width="stretch",
+            )
+        else:
+            st.warning(
+                "Google OAuth 2.0 credentials are not configured yet in Streamlit Secrets "
+                "([google_oauth]).",
+                icon=":material/settings:",
+            )
 
 
 def _render_admin_registration_form():
@@ -108,8 +209,12 @@ def _render_admin_registration_form():
 
     with st.form("admin_registration_form"):
         new_username = st.text_input(
-            "Admin username",
-            placeholder="Choose a username (min 3 characters)",
+            "Admin Name",
+            placeholder="Choose an admin username (min 3 characters)",
+        )
+        new_gmail = st.text_input(
+            "Company Gmail ID",
+            placeholder="hr@company.com",
         )
         new_password = st.text_input(
             "Password",
@@ -135,13 +240,20 @@ def _render_admin_registration_form():
                 st.error("Username is required.")
             elif len(new_username.strip()) < 3:
                 st.error("Username must contain at least 3 characters.")
+            elif new_gmail.strip() and ("@" not in new_gmail or "." not in new_gmail.split("@")[-1]):
+                st.error("Please enter a valid Company Gmail ID.")
             elif len(new_password) < 8:
                 st.error("Password must contain at least 8 characters.")
             elif new_password != confirm_password:
                 st.error("Passwords do not match.")
             else:
                 try:
-                    create_user(new_username.strip(), new_password, "Admin")
+                    create_user(
+                        new_username.strip(),
+                        new_password,
+                        "Admin",
+                        company_gmail=new_gmail.strip() or None,
+                    )
                     st.success("Admin account registered successfully! You can now sign in.")
                 except ValueError as error:
                     st.error(str(error))

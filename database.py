@@ -24,17 +24,20 @@ def create_tables():
             password_hash TEXT NOT NULL,
             role TEXT NOT NULL,
             employee_id INTEGER,
+            company_gmail TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (employee_id)
                 REFERENCES employees(employee_id)
         )
     """)
 
-    # Migrate existing users table if employee_id column is missing
+    # Migrate existing users table if new columns are missing
     cursor.execute("PRAGMA table_info(users)")
     user_columns = {row[1] for row in cursor.fetchall()}
     if "employee_id" not in user_columns:
         cursor.execute("ALTER TABLE users ADD COLUMN employee_id INTEGER")
+    if "company_gmail" not in user_columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN company_gmail TEXT")
 
     # 2. Departments Table
     cursor.execute("""
@@ -123,6 +126,34 @@ def create_tables():
             comments TEXT,
             FOREIGN KEY (employee_id)
                 REFERENCES employees(employee_id)
+        )
+    """)
+
+    # 8. HR Gmail OAuth Tokens Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS hr_gmail_tokens (
+            token_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL UNIQUE,
+            gmail_address TEXT NOT NULL,
+            access_token TEXT NOT NULL,
+            refresh_token TEXT,
+            token_expiry TIMESTAMP,
+            scope TEXT,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id)
+                REFERENCES users(user_id)
+        )
+    """)
+
+    # 9. Processed Gmail Leave Messages Table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS processed_gmail_messages (
+            message_id TEXT PRIMARY KEY,
+            leave_id INTEGER,
+            sender_email TEXT NOT NULL,
+            processed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (leave_id)
+                REFERENCES leaves(leave_id)
         )
     """)
 
