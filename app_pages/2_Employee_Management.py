@@ -466,11 +466,8 @@ if employees:
                     )
 
                     if updated:
-
-                        st.success(
-                            "Employee updated successfully!"
-                        )
-
+                        st.cache_data.clear()
+                        st.session_state["emp_flash"] = "Employee updated successfully!"
                         st.rerun()
 
                     else:

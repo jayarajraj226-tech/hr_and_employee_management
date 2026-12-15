@@ -1,8 +1,9 @@
 
+import pandas as pd
 import streamlit as st
 
 from models.department import Department
-from utils.authentication import require_role, logout
+from utils.authentication import require_role
 
 
 
@@ -12,6 +13,9 @@ department = Department()
 
 st.title("Department management", icon=":material/apartment:", anchor=False)
 st.write("Manage company departments.")
+
+if "dept_flash" in st.session_state:
+    st.success(st.session_state.pop("dept_flash"), icon=":material/check_circle:")
 
 # Add Department
 st.subheader("Add New Department")
@@ -35,7 +39,8 @@ with st.form("department_form"):
                     description.strip()
                 )
 
-                st.success("Department added successfully!")
+                st.cache_data.clear()
+                st.session_state["dept_flash"] = f"Department '{department_name.strip()}' added successfully!"
                 st.rerun()
 
             except Exception as error:
@@ -51,14 +56,14 @@ departments = department.get_all_departments()
 
 if departments:
 
-    st.dataframe(
+    dept_df = pd.DataFrame(
         departments,
+        columns=["Department ID", "Department Name", "Description"],
+    )
+    st.dataframe(
+        dept_df,
         width="stretch",
-        column_config={
-            "department_id": "Department ID",
-            "department_name": "Department Name",
-            "description": "Description"
-        }
+        hide_index=True,
     )
 
 else:
@@ -109,7 +114,8 @@ if departments:
                         new_description.strip()
                     )
 
-                    st.success("Department updated successfully!")
+                    st.cache_data.clear()
+                    st.session_state["dept_flash"] = f"Department '{new_name.strip()}' updated successfully!"
                     st.rerun()
 
                 except Exception as error:
