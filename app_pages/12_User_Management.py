@@ -9,7 +9,9 @@ from models.team import Team
 from utils.authentication import (
     ALLOWED_ROLES,
     create_user,
+    delete_user_account,
     get_all_users,
+    get_primary_admin_id,
     require_role,
     reset_user_password,
     update_user_account,
@@ -17,6 +19,8 @@ from utils.authentication import (
 
 
 user = require_role(["Admin"])
+primary_admin_id = get_primary_admin_id()
+is_primary_admin = user["user_id"] == primary_admin_id
 
 st.title("User management & settings", icon=":material/admin_panel_settings:", anchor=False)
 st.caption("Manage company user accounts, role assignments, and system-wide HR policies.")
@@ -84,20 +88,27 @@ with tab_users:
                 if st.form_submit_button("Save user changes", type="primary", width="stretch"):
                     if cur[0] == user["user_id"] and not new_active:
                         st.error("You cannot deactivate your own Admin account.")
+                    elif new_role == "Admin" and cur[3] != "Admin" and not is_primary_admin:
+                        st.error("Only the Primary Admin can promote a user to Admin.")
+                    elif cur[0] == primary_admin_id and (new_role != "Admin" or not new_active):
+                        st.error("The Primary Admin cannot be demoted or deactivated.")
                     else:
-                        update_user_account(
-                            cur[0],
-                            new_role,
-                            new_active,
-                            full_name=new_full.strip() or None,
-                            employee_id=emp_map[new_emp],
-                            department_id=dept_map[new_dept],
-                            team_id=team_map[new_team],
-                            company_gmail=new_gmail,
-                        )
-                        AuditLog.log(user["user_id"], "UPDATE_USER", "user", cur[0], f"Role={new_role}, Active={new_active}")
-                        st.success("User account updated!")
-                        st.rerun()
+                        try:
+                            update_user_account(
+                                cur[0],
+                                new_role,
+                                new_active,
+                                full_name=new_full.strip() or None,
+                                employee_id=emp_map[new_emp],
+                                department_id=dept_map[new_dept],
+                                team_id=team_map[new_team],
+                                company_gmail=new_gmail,
+                            )
+                            AuditLog.log(user["user_id"], "UPDATE_USER", "user", cur[0], f"Role={new_role}, Active={new_active}")
+                            st.success("User account updated!")
+                            st.rerun()
+                        except ValueError as err:
+                            st.error(str(err))
 
         with col_pw:
             with st.form("reset_pw_form", clear_on_submit=True):
@@ -115,13 +126,28 @@ with tab_users:
                         except ValueError as err:
                             st.error(str(err))
 
+            if is_primary_admin and cur[0] != primary_admin_id:
+                st.space("small")
+                with st.container(border=True):
+                    st.markdown("**Remove fired / inactive user**")
+                    st.caption(f"Permanently delete **{cur[1]}** ({cur[3]}).")
+                    if st.button(f"Delete user {cur[1]}", icon=":material/delete:", width="stretch"):
+                        try:
+                            delete_user_account(cur[0], user["user_id"])
+                            AuditLog.log(user["user_id"], "DELETE_USER", "user", cur[0], f"Deleted {cur[1]} ({cur[3]})")
+                            st.warning(f"User '{cur[1]}' deleted.")
+                            st.rerun()
+                        except ValueError as err:
+                            st.error(str(err))
+
 with tab_create:
+    creatable_roles = list(ALLOWED_ROLES) if is_primary_admin else [r for r in ALLOWED_ROLES if r != "Admin"]
     with st.form("create_user_form", clear_on_submit=True):
         c1, c2 = st.columns(2)
         with c1:
             u_name = st.text_input("Username", placeholder="e.g., hr_priya")
             u_full = st.text_input("Full name", placeholder="e.g., Priya Nair")
-            u_role = st.selectbox("Role", list(ALLOWED_ROLES), index=1)
+            u_role = st.selectbox("Role", creatable_roles, index=creatable_roles.index("HR") if "HR" in creatable_roles else 0)
             u_gmail = st.text_input("Company Gmail ID (optional)", placeholder="hr@company.com")
         with c2:
             u_pw = st.text_input("Password", type="password", placeholder="Min 8 characters")

@@ -252,10 +252,25 @@ def get_users_by_role(role):
         return cursor.fetchall()
 
 
+def get_primary_admin_id():
+    """Return the user_id of the founding/primary Admin (lowest active Admin user_id)."""
+    with closing(get_connection()) as connection:
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT MIN(user_id) FROM users WHERE role = 'Admin' AND is_active = 1"
+        )
+        row = cursor.fetchone()
+        return row[0] if row else None
+
+
 def update_user_account(user_id, role, is_active, full_name=None, employee_id=None, department_id=None, team_id=None, company_gmail=None):
     """Update user role, active flag, and assignments."""
     if role not in ALLOWED_ROLES:
         raise ValueError("Invalid user role.")
+    primary_id = get_primary_admin_id()
+    if primary_id is not None and user_id == primary_id:
+        if role != "Admin" or not is_active:
+            raise ValueError("The Primary Admin account cannot be demoted or deactivated.")
     normalized_gmail = company_gmail.strip().lower() if company_gmail and company_gmail.strip() else None
     with closing(get_connection()) as connection:
         cursor = connection.cursor()
@@ -267,6 +282,25 @@ def update_user_account(user_id, role, is_active, full_name=None, employee_id=No
         """, (role, 1 if is_active else 0, full_name, employee_id, department_id, team_id, normalized_gmail, user_id))
         connection.commit()
         return cursor.rowcount > 0
+
+
+def delete_user_account(user_id, actor_user_id):
+    """Permanently delete a non-primary user account (e.g. fired HR or secondary Admin)."""
+    primary_id = get_primary_admin_id()
+    if user_id == primary_id:
+        raise ValueError("The Primary Admin account cannot be deleted.")
+    if user_id == actor_user_id:
+        raise ValueError("You cannot delete your own currently logged-in account.")
+    with closing(get_connection()) as connection:
+        cursor = connection.cursor()
+        cursor.execute("DELETE FROM hr_gmail_tokens WHERE user_id = ?", (user_id,))
+        cursor.execute("DELETE FROM notifications WHERE recipient_user_id = ?", (user_id,))
+        cursor.execute("DELETE FROM task_updates WHERE user_id = ?", (user_id,))
+        cursor.execute("DELETE FROM audit_logs WHERE user_id = ?", (user_id,))
+        cursor.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
+        deleted = cursor.rowcount > 0
+        connection.commit()
+        return deleted
 
 
 def reset_user_password(user_id, new_password):
