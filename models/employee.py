@@ -149,10 +149,28 @@ class Employee:
         with closing(get_connection()) as connection:
             cursor = connection.cursor()
 
-            cursor.execute("""
-                DELETE FROM employees
-                WHERE employee_id = ?
-            """, (employee_id,))
+            cursor.execute(
+                "DELETE FROM processed_gmail_messages WHERE leave_id IN (SELECT leave_id FROM leaves WHERE employee_id = ?)",
+                (employee_id,),
+            )
+            cursor.execute("DELETE FROM leaves WHERE employee_id = ?", (employee_id,))
+            cursor.execute("DELETE FROM attendance WHERE employee_id = ?", (employee_id,))
+            cursor.execute("DELETE FROM payroll WHERE employee_id = ?", (employee_id,))
+            cursor.execute("DELETE FROM performance WHERE employee_id = ?", (employee_id,))
+            cursor.execute("DELETE FROM performance_reviews WHERE employee_id = ?", (employee_id,))
+            cursor.execute(
+                "DELETE FROM task_updates WHERE task_id IN (SELECT task_id FROM tasks WHERE assigned_to = ?)",
+                (employee_id,),
+            )
+            cursor.execute("DELETE FROM tasks WHERE assigned_to = ?", (employee_id,))
+            cursor.execute(
+                "UPDATE users SET employee_id = NULL, is_active = 0 WHERE employee_id = ?",
+                (employee_id,),
+            )
+            cursor.execute(
+                "DELETE FROM employees WHERE employee_id = ?",
+                (employee_id,),
+            )
 
             connection.commit()
 
