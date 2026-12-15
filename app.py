@@ -117,8 +117,8 @@ def _render_login_form():
 
     portal = st.segmented_control(
         "Login portal",
-        ["All", "Admin / HR", "Manager / TL", "Employee"],
-        default="All",
+        ["Admin / HR", "Manager / TL", "Employee"],
+        default="Admin / HR",
         required=True,
     )
 
@@ -128,7 +128,7 @@ def _render_login_form():
             placeholder="Enter your username",
         )
         company_gmail = ""
-        if portal in ("All", "Admin / HR"):
+        if portal == "Admin / HR":
             company_gmail = st.text_input(
                 "Company Gmail ID",
                 value=active_gmail or "",
@@ -139,7 +139,7 @@ def _render_login_form():
             type="password",
             placeholder="Enter your password",
         )
-        if portal in ("All", "Admin / HR"):
+        if portal == "Admin / HR":
             col_login, col_connect = st.columns(2)
             with col_login:
                 submitted = st.form_submit_button(
@@ -175,7 +175,6 @@ def _render_login_form():
                     )
                     if user:
                         portal_roles = {
-                            "All": None,
                             "Admin / HR": ("Admin", "HR"),
                             "Manager / TL": ("Manager", "Team Leader"),
                             "Employee": ("Employee",),
