@@ -17,6 +17,7 @@ from utils.gmail_service import (
     sync_leave_requests_from_gmail,
 )
 from utils.permissions import get_authorized_employee_ids
+from utils.ui import trigger_heroic_fx
 
 
 user = require_role(["Admin", "HR", "Manager", "Team Leader", "Employee"])
@@ -90,7 +91,11 @@ def _render_employee_leave_view(current_user):
                         attachment_data=att_bytes,
                         actor_user_id=current_user["user_id"],
                     )
-                    st.success(f"Leave request submitted! Leave ID: LEAVE{leave_id:04d} (Status: Pending)")
+                    trigger_heroic_fx(
+                        f"Leave request LEAVE{leave_id:04d} submitted!",
+                        effect="balloons",
+                        icon=":material/send:",
+                    )
                     st.rerun()
                 except ValueError as error:
                     st.error(str(error))
@@ -257,7 +262,11 @@ if can_approve:
                                 )
                             except Exception as mail_err:
                                 st.warning(f"Approved in system, but email notification failed: {mail_err}")
-                    st.success("Leave approved successfully!")
+                    trigger_heroic_fx(
+                        f"LEAVE{selected[0]:04d} approved for {selected[2]} {selected[3]}!",
+                        effect="balloons",
+                        icon=":material/verified:",
+                    )
                     st.rerun()
                 else:
                     st.warning("This request has already been processed.")
@@ -282,7 +291,11 @@ if can_approve:
                                 )
                             except Exception as mail_err:
                                 st.warning(f"Rejected in system, but email notification failed: {mail_err}")
-                    st.warning("Leave request rejected.")
+                    trigger_heroic_fx(
+                        f"LEAVE{selected[0]:04d} rejected.",
+                        effect="toast",
+                        icon=":material/cancel:",
+                    )
                     st.rerun()
                 else:
                     st.warning("This request has already been processed.")

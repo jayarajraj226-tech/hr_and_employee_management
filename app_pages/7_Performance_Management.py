@@ -6,6 +6,7 @@ import streamlit as st
 from models.performance import Performance
 from utils.authentication import require_role
 from utils.permissions import get_authorized_employee_ids
+from utils.ui import trigger_heroic_fx
 
 
 user = require_role(["Admin", "HR", "Manager", "Team Leader"])
@@ -81,7 +82,11 @@ if can_evaluate:
                             improvement_suggestions=suggestions,
                             allow_revise=allow_revise,
                         )
-                        st.success(f"Evaluation REV{rid:04d} saved! Overall rating: {overall}/5")
+                        trigger_heroic_fx(
+                            f"Evaluation REV{rid:04d} saved ({overall}/5)!",
+                            effect="balloons",
+                            icon=":material/star:",
+                        )
                         st.rerun()
                     except ValueError as err:
                         st.error(str(err))

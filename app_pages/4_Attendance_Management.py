@@ -10,6 +10,7 @@ from models.department import Department
 from models.employee import Employee
 from utils.authentication import require_role
 from utils.permissions import get_authorized_employee_ids
+from utils.ui import trigger_heroic_fx
 
 
 user = require_role(["Admin", "HR", "Manager", "Team Leader", "Employee"])
@@ -127,7 +128,7 @@ def _render_employee_attendance(current_user):
             ):
                 try:
                     status = attendance.check_in(emp_id, actor_user_id=current_user["user_id"])
-                    st.success(f"Checked in successfully! Status: {status}")
+                    trigger_heroic_fx(f"Checked in! Status: {status}", effect="balloons", icon=":material/login:")
                     st.rerun()
                 except sqlite3.IntegrityError:
                     st.error("You have already checked in today.")
@@ -145,12 +146,17 @@ def _render_employee_attendance(current_user):
                 res = attendance.check_out(emp_id, actor_user_id=current_user["user_id"])
                 if res:
                     if res["work_status"] == "Shortfall":
-                        st.warning(
-                            f"Checked out! Total working hours: {res['total_hours']:.2f}h "
-                            f"(Shortfall: {res['shortfall_hours']:.2f}h flagged for HR review)."
+                        trigger_heroic_fx(
+                            f"Checked out ({res['total_hours']:.2f}h · Shortfall: {res['shortfall_hours']:.2f}h)",
+                            effect="toast",
+                            icon=":material/logout:",
                         )
                     else:
-                        st.success(f"Checked out! Completed {res['total_hours']:.2f} working hours.")
+                        trigger_heroic_fx(
+                            f"Checked out! Completed {res['total_hours']:.2f} working hours.",
+                            effect="balloons",
+                            icon=":material/verified:",
+                        )
                     st.rerun()
                 else:
                     st.warning("Unable to check out. Please check in first.")

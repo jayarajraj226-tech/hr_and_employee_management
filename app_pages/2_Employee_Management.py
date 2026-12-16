@@ -10,6 +10,7 @@ from models.department import Department
 from models.employee import Employee
 from models.team import Team
 from utils.authentication import create_user, require_role
+from utils.ui import trigger_heroic_fx
 
 
 def _resolve_department_id(manual_name, dept_options):
@@ -198,7 +199,7 @@ with st.form("add_employee_form", clear_on_submit=True):
 
                 AuditLog.log(user["user_id"], "ADD_EMPLOYEE", "employee", employee_id, msg)
                 st.cache_data.clear()
-                st.session_state["emp_flash"] = msg
+                trigger_heroic_fx(msg, effect="balloons", icon=":material/person_add:")
                 st.rerun()
 
             except sqlite3.IntegrityError:
@@ -483,7 +484,7 @@ if employees:
 
                     if updated:
                         st.cache_data.clear()
-                        st.session_state["emp_flash"] = "Employee updated successfully!"
+                        trigger_heroic_fx("Employee updated successfully!", effect="toast", icon=":material/check_circle:")
                         st.rerun()
 
                     else:

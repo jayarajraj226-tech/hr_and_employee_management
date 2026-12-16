@@ -2,6 +2,7 @@ import streamlit as st
 
 from models.notification import Notification
 from utils.authentication import logout
+from utils.ui import inject_heroic_button_css, render_heroic_fx
 
 
 def get_navigation_pages(role):
@@ -96,6 +97,8 @@ def get_navigation_pages(role):
 
 def render_top_user_bar(user):
     """Render a compact, non-clipping brand, alert count, and user action bar."""
+    inject_heroic_button_css()
+    render_heroic_fx()
     role = str(user.get("role", "Employee")).strip()
     username = str(user.get("username", "User"))
     unread = Notification.get_unread_count(user["user_id"])

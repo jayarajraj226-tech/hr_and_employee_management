@@ -7,6 +7,7 @@ from models.employee import Employee
 from models.task import Task
 from utils.authentication import require_role
 from utils.permissions import get_authorized_employee_ids
+from utils.ui import trigger_heroic_fx
 
 
 user = require_role(["Admin", "HR", "Manager", "Team Leader", "Employee"])
@@ -131,7 +132,11 @@ def _render_employee_tasks(current_user):
                             comment=comment,
                             completion_notes=comment if new_status == "Completed" and comment.strip() else None,
                         )
-                        st.success(f"TASK{tid:04d} updated to {new_status}!")
+                        trigger_heroic_fx(
+                            f"TASK{tid:04d} updated to {new_status}!",
+                            effect="balloons" if new_status == "Completed" else "toast",
+                            icon=":material/task_alt:",
+                        )
                         st.rerun()
 
                 updates = task_model.get_task_updates(tid)
@@ -210,7 +215,11 @@ if can_assign:
                             instructions=t_instr,
                             assigned_date=t_assigned_dt.isoformat(),
                         )
-                        st.success(f"Task TASK{tid:04d} assigned successfully!")
+                        trigger_heroic_fx(
+                            f"Task TASK{tid:04d} assigned!",
+                            effect="balloons",
+                            icon=":material/assignment_turned_in:",
+                        )
                         st.rerun()
                     except ValueError as err:
                         st.error(str(err))

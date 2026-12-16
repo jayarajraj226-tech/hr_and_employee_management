@@ -2,6 +2,7 @@ import streamlit as st
 
 from utils.backup import create_backup
 from utils.authentication import require_role
+from utils.ui import trigger_heroic_fx
 
 
 user = require_role(["Admin"])
@@ -22,6 +23,8 @@ with st.container(border=True):
     ):
         try:
             backup_path = create_backup()
+            st.balloons()
+            st.toast(f"Backup created: {backup_path.name}", icon=":material/backup:")
             st.success(f"Backup created: `{backup_path.name}`", icon=":material/check_circle:")
 
             with open(backup_path, "rb") as backup_file:
