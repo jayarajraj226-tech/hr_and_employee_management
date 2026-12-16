@@ -23,9 +23,8 @@ with st.container(border=True):
     ):
         try:
             backup_path = create_backup()
-            st.balloons()
+            trigger_heroic_fx(f"Backup created: {backup_path.name}", icon=":material/backup:")
             st.toast(f"Backup created: {backup_path.name}", icon=":material/backup:")
-            st.success(f"Backup created: `{backup_path.name}`", icon=":material/check_circle:")
 
             with open(backup_path, "rb") as backup_file:
                 st.download_button(
